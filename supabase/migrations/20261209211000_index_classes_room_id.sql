@@ -1,0 +1,1 @@
+create index if not exists classes_room_id_idx on public.classes(room_id);
