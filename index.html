@@ -93,6 +93,39 @@
           </form>
         </section>
       </section>
+      <section id="subjectsPage" class="page" hidden>
+        <div class="toolbar">
+          <button id="newSubjectButton" class="primary">＋ Neu</button>
+          <button id="editSubjectButton" disabled>Bearbeiten</button>
+          <button id="deleteSubjectButton" disabled>Löschen</button>
+          <span class="toolbar-separator"></span>
+          <input id="subjectSearch" class="search" type="search" placeholder="Fächer filtern …" aria-label="Fächer filtern">
+          <span id="subjectCount" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Kürzel</th><th>Fach</th><th>Langname</th><th>Fachgruppe</th><th>Fachraumart</th><th>Farbe</th><th>Zugeordnete Räume</th><th>Status</th></tr></thead>
+            <tbody id="subjectsTable"><tr><td colspan="8" class="empty">Fächer werden geladen …</td></tr></tbody>
+          </table>
+        </div>
+        <section class="detail-panel">
+          <div class="detail-heading"><div><span class="eyebrow">STAMMDATEN</span><h2 id="subjectFormTitle">Fachdetails</h2></div><span id="subjectFormMode" class="muted">Kein Fach ausgewählt</span></div>
+          <form id="subjectForm">
+            <input id="subjectId" type="hidden">
+            <div class="form-grid">
+              <div><label for="subjectName">Fachname *</label><input id="subjectName" maxlength="100" required></div>
+              <div><label for="subjectShortCode">Fachkürzel *</label><input id="subjectShortCode" maxlength="20" required></div>
+              <div><label for="subjectLongName">Langname</label><input id="subjectLongName" maxlength="160"></div>
+              <div><label for="subjectDepartment">Fachgruppe</label><input id="subjectDepartment" list="subjectGroups" maxlength="100" placeholder="z. B. Naturwissenschaften"><datalist id="subjectGroups"><option>Sprachen</option><option>Naturwissenschaften</option><option>Gesellschaftswissenschaften</option><option>Künste</option><option>Sport</option><option>Religion / Werte und Normen</option></datalist></div>
+              <div><label for="subjectRoomType">Benötigte Fachraumart</label><input id="subjectRoomType" list="subjectRoomTypes" maxlength="100" placeholder="z. B. Fachraum"><datalist id="subjectRoomTypes"><option>Klassenraum</option><option>Fachraum</option><option>Sporthalle</option><option>Musikraum</option><option>Computerraum</option></datalist></div>
+              <div><label for="subjectColor">Farbe im Stundenplan</label><input id="subjectColor" type="color" value="#2563eb"></div>
+              <div class="wide"><label for="subjectRooms">Zugeordnete Fachräume</label><select id="subjectRooms" multiple size="5"></select><small>Mehrere Räume können demselben Fach zugeordnet werden. Die Zuordnung wird mit der bestehenden Raum-Fach-Verknüpfung gespeichert.</small></div>
+              <div><label for="subjectActive">Status</label><select id="subjectActive"><option value="true">Aktiv</option><option value="false">Inaktiv</option></select></div>
+            </div>
+            <div class="form-actions"><span id="subjectMessage" class="message" aria-live="polite"></span><button type="button" id="cancelSubjectButton">Abbrechen</button><button type="submit" id="saveSubjectButton" class="primary">Fach speichern</button></div>
+          </form>
+        </section>
+      </section>
       <section id="placeholderPage" class="placeholder" hidden><h2 id="placeholderTitle"></h2><p>Dieser Bereich wird in den nächsten Ausbaustufen ergänzt.</p></section>
     </main>
     <footer> SUV 27 · Stundenplanung <span id="connectionState">Verbindung wird geprüft …</span></footer>
