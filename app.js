@@ -207,9 +207,6 @@ $("cancelRoomButton").addEventListener("click", () => resetForm());
 $("editRoomButton").addEventListener("click", () => {
   if (selectedRoomId) selectRoom(selectedRoomId);
 });
-$("refreshButton").addEventListener("click", async () => {
-  await Promise.all([loadRooms(), loadSubjects(), loadTeachers(), loadClasses()]);
-});
 $("roomSearch").addEventListener("input", renderRooms);
 
 $("roomForm").addEventListener("submit", async event => {
