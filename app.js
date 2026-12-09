@@ -780,7 +780,7 @@ function renderTeaching() {
   visible.forEach(g=>{
     const classRows=teachingClasses.filter(x=>x.grade_course_group_id===g.id);
     const courseRows=teachingCourses.filter(x=>x.grade_course_group_id===g.id);
-    const teachersForGroup=courseRows.filter(x=>x.teacher).map(x=>x.teacher.short_code).filter(Boolean);
+    const teachersForGroup=[...new Set(courseRows.filter(x=>x.teacher).map(x=>x.teacher.short_code).filter(Boolean))];
     const scheduled=new Set(teachingSlots.filter(x=>courseRows.some(c=>c.id===x.grade_course_id)).map(x=>x.weekday+"-"+x.period_number)).size;
     const remaining=Math.max(0,Number(g.weekly_periods||0)-scheduled);
     const row=document.createElement("tr");row.className=g.id===selectedTeachingId?"selected":"";
