@@ -820,13 +820,14 @@ function selectTeaching(id) {
   const courseRows=teachingCourses.filter(x=>x.grade_course_group_id===id);
   const teacherIds=courseRows.map(x=>x.teacher_id).filter(Boolean);
   const firstRoom=courseRows.find(x=>x.room_id)?.room_id||"";
+  const classBaseRooms=[...new Set(teachingClasses.filter(x=>x.grade_course_group_id===id).map(x=>classes.find(c=>c.id===x.class_id)?.room_id).filter(Boolean))];
   $("teachingId").value=g.id;
   $("teachingNumber").value=g.teaching_number;
   $("teachingWeekly").value=g.weekly_periods;
   $("teachingAnnual").value=g.annual_periods??"";
   $("teachingDouble").value=g.double_lesson_pattern||"";
   $("teachingBlock").value=g.block??"";
-  updateTeachingOptions({schoolYear:g.school_year_id,grade:g.grade_level_id,subject:g.subject_id,classes:groupClasses,teachers:teacherIds,room:firstRoom,baseRoom:""});
+  updateTeachingOptions({schoolYear:g.school_year_id,grade:g.grade_level_id,subject:g.subject_id,classes:groupClasses,teachers:teacherIds,room:firstRoom,baseRoom:classBaseRooms.length===1?classBaseRooms[0]:""});
   $("teachingFormTitle").textContent="Unterricht Nr. "+g.teaching_number;
   $("teachingFormMode").textContent="Ausgewählter Datensatz";
   $("saveTeachingButton").textContent="Änderungen speichern";
