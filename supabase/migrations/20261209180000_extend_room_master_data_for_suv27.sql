@@ -2,7 +2,7 @@
 alter table public.rooms
   add column if not exists long_name text,
   add column if not exists fallback_room_id uuid,
-  add column if not exists weighting smallint not null default 2,
+  add column if not exists weighting smallint not null default 4,
   add column if not exists is_dislocated boolean not null default false,
   add column if not exists department text,
   add column if not exists corridors text,
