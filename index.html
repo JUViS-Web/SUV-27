@@ -160,6 +160,40 @@
           </form>
         </section>
       </section>
+
+      <section id="classesPage" class="page" hidden>
+        <div class="toolbar">
+          <button id="newClassButton" class="primary">＋ Neu</button>
+          <button id="editClassButton" disabled>Bearbeiten</button>
+          <button id="deleteClassButton" disabled>Löschen</button>
+          <span class="toolbar-separator"></span>
+          <input id="classSearch" class="search" type="search" placeholder="Klassen filtern …" aria-label="Klassen filtern">
+          <span id="classCount" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Langname</th><th>Jahrgang</th><th>Schuljahr</th><th>Raum</th><th>Haupt/Tag</th><th>Std./Tag</th><th>Mitt-pause</th></tr></thead>
+            <tbody id="classesTable"><tr><td colspan="8" class="empty">Klassen werden geladen …</td></tr></tbody>
+          </table>
+        </div>
+        <section class="detail-panel">
+          <div class="detail-heading"><div><span class="eyebrow">STAMMDATEN</span><h2 id="classFormTitle">Klassendetails</h2></div><span id="classFormMode" class="muted">Keine Klasse ausgewählt</span></div>
+          <form id="classForm">
+            <input id="classId" type="hidden">
+            <div class="form-grid">
+              <div><label for="className">Name (Klassenkürzel) *</label><input id="className" maxlength="30" required placeholder="z. B. 7a"></div>
+              <div><label for="classLongName">Langname</label><input id="classLongName" maxlength="120"></div>
+              <div><label for="classGrade">Jahrgangsstufe *</label><select id="classGrade" required><option value="">Jahrgang auswählen …</option></select></div>
+              <div><label for="classSchoolYear">Schuljahr *</label><select id="classSchoolYear" required><option value="">Schuljahr auswählen …</option></select></div>
+              <div><label for="classRoom">Raum</label><select id="classRoom"><option value="">Kein Klassenraum</option></select></div>
+              <div><label for="classMainHours">Haupt/Tag</label><input id="classMainHours" type="number" min="1" max="12" step="1"></div>
+              <div><label for="classDailyHours">Std./Tag</label><input id="classDailyHours" type="number" min="1" max="12" step="1"></div>
+              <div><label for="classLunchBreak">Mitt-pause</label><select id="classLunchBreak"><option value="false">Nein</option><option value="true">Ja</option></select></div>
+            </div>
+            <div class="form-actions"><span id="classMessage" class="message" aria-live="polite"></span><button type="button" id="cancelClassButton">Abbrechen</button><button type="submit" id="saveClassButton" class="primary">Klasse speichern</button></div>
+          </form>
+        </section>
+      </section>
       <section id="placeholderPage" class="placeholder" hidden><h2 id="placeholderTitle"></h2><p>Dieser Bereich wird in den nächsten Ausbaustufen ergänzt.</p></section>
     </main>
     <footer> SUV 27 · Stundenplanung <span id="connectionState">Verbindung wird geprüft …</span></footer>
