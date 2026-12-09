@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#D6DFFC">
+  <title>SUV 27 – Schulunterrichtsverwaltung</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <section id="loginScreen" class="login-screen">
+    <form id="loginForm" class="login-panel">
+      <div class="brand-mark">27</div>
+      <h1>SUV 27</h1>
+      <p>Schulunterrichtsverwaltung</p>
+      <label for="email">E-Mail-Adresse</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Passwort</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Anmelden</button>
+      <p id="loginMessage" class="message" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <div id="application" hidden>
+    <header class="app-header">
+      <div class="brand"><div class="brand-mark">27</div><div><strong>SUV 27</strong><small>Schulunterrichtsverwaltung</small></div></div>
+      <div class="header-user"><span id="currentUser"></span><button id="logoutButton" class="plain">Abmelden</button></div>
+    </header>
+    <nav class="tabs" aria-label="Hauptnavigation">
+      <button class="tab active" data-tab="start">Start</button>
+      <button class="tab" data-tab="files">Dateien</button>
+      <button class="tab" data-tab="input">Eingabe</button>
+      <button class="tab" data-tab="planning">Planung</button>
+      <button class="tab" data-tab="timetables">Stundenpläne</button>
+      <button class="tab" data-tab="modules">Module</button>
+    </nav>
+    <section class="ribbon">
+      <div class="ribbon-group">
+        <button class="ribbon-action active" data-page="rooms"><span>▦</span>Räume</button>
+        <button class="ribbon-action" data-page="subjects"><span>▤</span>Fächer</button>
+        <button class="ribbon-action" data-page="teachers"><span>♙</span>Lehrkräfte</button>
+        <button class="ribbon-action" data-page="classes"><span>▧</span>Klassen</button>
+      </div>
+      <div class="ribbon-caption">Stammdaten</div>
+      <div class="ribbon-group">
+        <button class="ribbon-action" id="refreshButton"><span>↻</span>Aktualisieren</button>
+      </div>
+    </section>
+    <main class="workspace">
+      <div class="page-heading"><div><div class="breadcrumb">SUV 27 / Stammdaten</div><h1 id="pageTitle">Räume</h1></div><div class="module-tag">Stundenplanung</div></div>
+      <section id="roomsPage" class="page">
+        <div class="toolbar">
+          <button id="newRoomButton" class="primary">＋ Neu</button>
+          <button id="editRoomButton" disabled>Bearbeiten</button>
+          <button id="deleteRoomButton" disabled>Löschen</button>
+          <span class="toolbar-separator"></span>
+          <input id="roomSearch" class="search" type="search" placeholder="Räume filtern …" aria-label="Räume filtern">
+          <span id="roomCount" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Langname</th><th>Raumart</th><th>Kapazität</th><th>Gebäude</th><th>Ausweichraum</th><th>Wertung</th><th>Status</th></tr></thead>
+            <tbody id="roomsTable"><tr><td colspan="8" class="empty">Räume werden geladen …</td></tr></tbody>
+          </table>
+        </div>
+        <section class="detail-panel">
+          <div class="detail-heading"><div><span class="eyebrow">STAMMDATEN</span><h2 id="formTitle">Raumdetails</h2></div><span id="formMode" class="muted">Kein Raum ausgewählt</span></div>
+          <form id="roomForm">
+            <input id="roomId" type="hidden">
+            <div class="form-grid">
+              <div><label for="roomName">Name / Kürzel *</label><input id="roomName" maxlength="30" required></div>
+              <div><label for="roomLongName">Langname</label><input id="roomLongName" maxlength="120"></div>
+              <div><label for="roomType">Raumart *</label><input id="roomType" list="roomTypes" required placeholder="z. B. Klassenraum"><datalist id="roomTypes"><option>Klassenraum</option><option>Fachraum</option><option>Sporthalle</option><option>Musikraum</option><option>Mehrzweckraum</option></datalist></div>
+              <div><label for="roomCapacity">Kapazität</label><input id="roomCapacity" type="number" min="1" step="1"></div>
+              <div><label for="roomBuilding">Gebäude / Gebäudeteil</label><input id="roomBuilding" maxlength="100"></div>
+              <div><label for="roomFallback">Ausweichraum</label><select id="roomFallback"><option value="">Kein Ausweichraum</option></select></div>
+              <div><label for="roomWeight">Raumgewichtung</label><select id="roomWeight"><option value="1">1 – niedrigste Priorität</option><option value="2">2 – niedrige Priorität</option><option value="3">3 – hohe Priorität</option><option value="4" selected>4 – höchste Priorität</option></select></div>
+              <div><label for="roomDepartment">Abteilung</label><input id="roomDepartment" maxlength="100"></div>
+              <div><label for="roomCorridors">Gänge</label><input id="roomCorridors" maxlength="100"></div>
+              <div><label for="roomExternalName">Externer Name</label><input id="roomExternalName" maxlength="120"></div>
+              <div class="wide"><label for="roomSubjects">Zugeordnete Fächer (Mehrfachauswahl)</label><select id="roomSubjects" multiple size="5"></select><small>Mehrere Fächer mit Mehrfachauswahl markieren. Ein Raum kann mehreren Fächern zugeordnet sein.</small></div>
+              <fieldset class="wide"><legend>Ausstattung</legend><div id="equipmentOptions" class="check-grid">
+                <label><input type="checkbox" value="Beamer"> Beamer</label><label><input type="checkbox" value="Smartboard"> Smartboard</label><label><input type="checkbox" value="Computer"> Computer</label><label><input type="checkbox" value="Whiteboard"> Whiteboard</label><label><input type="checkbox" value="Dokumentenkamera"> Dokumentenkamera</label><label><input type="checkbox" value="Audioanlage"> Audioanlage</label>
+              </div></fieldset>
+              <div><label for="roomDislocated">Dislozierung</label><select id="roomDislocated"><option value="false">Nein</option><option value="true">Ja</option></select></div>
+              <div><label for="roomActive">Status</label><select id="roomActive"><option value="true">Aktiv</option><option value="false">Inaktiv</option></select></div>
+            </div>
+            <div class="form-actions"><span id="roomMessage" class="message" aria-live="polite"></span><button type="button" id="cancelRoomButton">Abbrechen</button><button type="submit" id="saveRoomButton" class="primary">Raum speichern</button></div>
+          </form>
+        </section>
+      </section>
+      <section id="placeholderPage" class="placeholder" hidden><h2 id="placeholderTitle"></h2><p>Dieser Bereich wird in den nächsten Ausbaustufen ergänzt.</p></section>
+    </main>
+    <footer> SUV 27 · Stundenplanung <span id="connectionState">Verbindung wird geprüft …</span></footer>
+  </div>
+</body>
+</html>
