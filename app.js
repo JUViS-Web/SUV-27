@@ -715,7 +715,7 @@ function setTeachingMessage(message, isError = false) {
 async function loadTeaching() {
   const [groupResult, classResult, courseResult, slotResult, yearResult, gradeResult] = await Promise.all([
     db.from("grade_course_groups").select("id,teaching_number,school_year_id,grade_level_id,subject_id,weekly_periods,annual_periods,double_lesson_pattern,block,course_count,grade_level:grade_levels(name),subject:subjects(name,short_code,color),school_year:school_years(name,is_active)").order("teaching_number"),
-    db.from("grade_course_group_classes").select("id,grade_course_group_id,class_id,class:classes(name)"),
+    db.from("grade_course_group_classes").select("id,grade_course_group_id,class_id,class:classes(name,room_id,room:rooms(name))"),
     db.from("grade_courses").select("id,grade_course_group_id,course_number,teacher_id,room_id,teacher:teachers(first_name,last_name,short_code),room:rooms(name)").order("course_number"),
     db.from("timetable_entries").select("grade_course_id,weekday,period_number").not("grade_course_id","is",null),
     db.from("school_years").select("id,name,is_active").order("start_date",{ascending:false}),
@@ -745,6 +745,8 @@ function updateTeachingOptions(selected={}) {
   teachingGrades.forEach(x=>grade.add(new Option(x.name,x.id)));
   subject.replaceChildren(new Option("Fach auswählen …",""));
   subjects.filter(x=>x.is_active!==false).forEach(x=>subject.add(new Option(x.name+" ("+x.short_code+")",x.id)));
+  if(oldYear)year.value=oldYear;
+  if(oldGrade)grade.value=oldGrade;
   classesSelect.replaceChildren();
   classes.filter(x=>x.school_year_id===year.value && x.grade_level_id===grade.value).forEach(x=>classesSelect.add(new Option(x.name,x.id)));
   teachersSelect.replaceChildren();
@@ -754,8 +756,6 @@ function updateTeachingOptions(selected={}) {
     el.replaceChildren(new Option(label,""));
     rooms.filter(x=>x.is_active!==false).forEach(x=>el.add(new Option(x.name+(x.long_name?" – "+x.long_name:""),x.id)));
   });
-  if(oldYear)year.value=oldYear;
-  if(oldGrade)grade.value=oldGrade;
   if(selected.subject)subject.value=selected.subject;
   if(selected.room)room.value=selected.room;
   if(selected.baseRoom)base.value=selected.baseRoom;
@@ -794,7 +794,7 @@ function renderTeaching() {
       g.subject?.short_code||g.subject?.name||"–",
       classRows.map(x=>x.class?.name).filter(Boolean).join(", ")||"–",
       courseRows.find(x=>x.room)?.room?.name||"–",
-      "–",
+      [...new Set(classRows.map(x=>x.class?.room?.name).filter(Boolean))].join(", ")||"–",
       g.double_lesson_pattern||"–",
       g.block??"–"
     ];
@@ -870,6 +870,10 @@ $("teachingForm").addEventListener("submit",async event=>{
   if(oldClassLinks.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, Klassen konnten nicht aktualisiert werden: "+oldClassLinks.error.message,true);}
   const classInsert=await db.from("grade_course_group_classes").insert(classIds.map(class_id=>({grade_course_group_id:groupId,class_id})));
   if(classInsert.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, Klassen konnten nicht zugeordnet werden: "+classInsert.error.message,true);}
+  const baseRoomId=$("teachingBaseRoom").value||null;
+  const classRoomUpdates=await Promise.all(classIds.map(classId=>db.from("classes").update({room_id:baseRoomId}).eq("id",classId)));
+  const roomUpdateError=classRoomUpdates.find(x=>x.error);
+  if(roomUpdateError){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassen wurden zugeordnet, aber der Stammraum konnte nicht für alle Klassen gespeichert werden: "+roomUpdateError.error.message,true);}
   const existing=teachingCourses.filter(x=>x.grade_course_group_id===groupId).sort((a,b)=>a.course_number-b.course_number);
   for(let i=0;i<Math.max(existing.length,teacherIds.length,1);i++){
     const teacher_id=teacherIds[i]||null,room_id=$("teachingRoom").value||$("teachingBaseRoom").value||null;
