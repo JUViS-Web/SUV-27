@@ -41,6 +41,7 @@ async function startApp() {
   await loadRooms();
   await loadSubjects();
   await loadTeachers();
+  await loadClasses();
 }
 
 function showLogin(message = "") {
@@ -207,7 +208,7 @@ $("editRoomButton").addEventListener("click", () => {
   if (selectedRoomId) selectRoom(selectedRoomId);
 });
 $("refreshButton").addEventListener("click", async () => {
-  await Promise.all([loadRooms(), loadSubjects(), loadTeachers()]);
+  await Promise.all([loadRooms(), loadSubjects(), loadTeachers(), loadClasses()]);
 });
 $("roomSearch").addEventListener("input", renderRooms);
 
@@ -380,6 +381,176 @@ $("deleteSubjectButton").addEventListener("click",async()=>{
   selectedSubjectId=null; resetSubjectForm(); await loadSubjects(); setSubjectMessage("Fach gelöscht.");
 });
 
+
+let classes = [];
+let gradeLevels = [];
+let schoolYears = [];
+let selectedClassId = null;
+
+function setClassMessage(message, isError = false) {
+  $("classMessage").textContent = message;
+  $("classMessage").style.color = isError ? "#a12626" : "#4e5e79";
+}
+
+async function loadClasses() {
+  const [classResult, gradeResult, yearResult] = await Promise.all([
+    db.from("classes")
+      .select("id,name,long_name,school_year_id,grade_level_id,room_id,main_hours_per_day,max_daily_hours,lunch_break,student_count,grade_level:grade_levels(name,sort_order),school_year:school_years(name),room:rooms(name)")
+      .order("name"),
+    db.from("grade_levels").select("id,name,sort_order").order("sort_order"),
+    db.from("school_years").select("id,name,start_date,end_date,is_active").order("start_date", { ascending: false })
+  ]);
+  if (gradeResult.error) return setClassMessage("Jahrgangsstufen konnten nicht geladen werden: " + gradeResult.error.message, true);
+  if (yearResult.error) return setClassMessage("Schuljahre konnten nicht geladen werden: " + yearResult.error.message, true);
+  if (classResult.error) return setClassMessage("Klassen konnten nicht geladen werden: " + classResult.error.message, true);
+  gradeLevels = gradeResult.data || [];
+  schoolYears = yearResult.data || [];
+  classes = classResult.data || [];
+  updateClassOptions();
+  if (!$("classesPage").hidden) renderClasses();
+}
+
+function updateClassOptions() {
+  const gradeSelect = $("classGrade");
+  const yearSelect = $("classSchoolYear");
+  const roomSelect = $("classRoom");
+  const selectedGrade = gradeSelect.value;
+  const selectedYear = yearSelect.value;
+  const selectedRoom = roomSelect.value;
+  gradeSelect.replaceChildren(new Option("Jahrgang auswählen …", ""));
+  gradeLevels.forEach(item => gradeSelect.add(new Option(item.name, item.id)));
+  yearSelect.replaceChildren(new Option("Schuljahr auswählen …", ""));
+  schoolYears.forEach(item => yearSelect.add(new Option(item.name + (item.is_active ? " (aktiv)" : ""), item.id)));
+  roomSelect.replaceChildren(new Option("Kein Klassenraum", ""));
+  rooms.filter(item => item.is_active !== false).forEach(item => roomSelect.add(new Option(item.name + (item.long_name ? " – " + item.long_name : ""), item.id)));
+  if ([...gradeSelect.options].some(o => o.value === selectedGrade)) gradeSelect.value = selectedGrade;
+  if ([...yearSelect.options].some(o => o.value === selectedYear)) yearSelect.value = selectedYear;
+  else yearSelect.value = schoolYears.find(item => item.is_active)?.id || "";
+  if ([...roomSelect.options].some(o => o.value === selectedRoom)) roomSelect.value = selectedRoom;
+}
+
+function renderClasses() {
+  const query = $("classSearch").value.trim().toLocaleLowerCase("de");
+  const visible = classes.filter(item => [
+    item.name, item.long_name, item.grade_level?.name, item.school_year?.name, item.room?.name
+  ].some(value => String(value || "").toLocaleLowerCase("de").includes(query)));
+  const tbody = $("classesTable");
+  tbody.replaceChildren();
+  if (!visible.length) {
+    const row = document.createElement("tr"), cell = document.createElement("td");
+    cell.colSpan = 8; cell.className = "empty";
+    cell.textContent = query ? "Keine passenden Klassen gefunden." : "Noch keine Klassen vorhanden.";
+    row.append(cell); tbody.append(row);
+  }
+  visible.forEach(item => {
+    const row = document.createElement("tr");
+    row.className = item.id === selectedClassId ? "selected" : "";
+    const values = [
+      item.name, item.long_name, item.grade_level?.name, item.school_year?.name,
+      item.room?.name || "–", item.main_hours_per_day ?? "–",
+      item.max_daily_hours ?? "–", item.lunch_break ? "Ja" : "Nein"
+    ];
+    values.forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = safeText(value);
+      row.append(cell);
+    });
+    row.addEventListener("click", () => selectClass(item.id));
+    tbody.append(row);
+  });
+  $("classCount").textContent = visible.length + " von " + classes.length + " Klassen";
+  $("editClassButton").disabled = !selectedClassId;
+  $("deleteClassButton").disabled = !selectedClassId;
+}
+
+function selectClass(id) {
+  selectedClassId = id;
+  renderClasses();
+  const item = classes.find(entry => entry.id === id);
+  if (!item) return;
+  $("classId").value = item.id;
+  $("className").value = item.name || "";
+  $("classLongName").value = item.long_name || "";
+  $("classGrade").value = item.grade_level_id || "";
+  $("classSchoolYear").value = item.school_year_id || "";
+  $("classRoom").value = item.room_id || "";
+  $("classMainHours").value = item.main_hours_per_day ?? "";
+  $("classDailyHours").value = item.max_daily_hours ?? "";
+  $("classLunchBreak").value = String(Boolean(item.lunch_break));
+  $("classFormTitle").textContent = "Klasse " + item.name;
+  $("classFormMode").textContent = "Ausgewählter Datensatz";
+  $("saveClassButton").textContent = "Änderungen speichern";
+  $("cancelClassButton").hidden = false;
+}
+
+function resetClassForm(clearSelection = true) {
+  $("classForm").reset();
+  $("classId").value = "";
+  $("classFormTitle").textContent = "Neue Klasse";
+  $("classFormMode").textContent = "Neuer Datensatz";
+  $("saveClassButton").textContent = "Klasse speichern";
+  $("cancelClassButton").hidden = false;
+  updateClassOptions();
+  $("classMainHours").value = "";
+  $("classDailyHours").value = "";
+  $("classLunchBreak").value = "false";
+  if (clearSelection) selectedClassId = null;
+  if (clearSelection) renderClasses();
+  setClassMessage("");
+}
+
+$("newClassButton").addEventListener("click", () => resetClassForm());
+$("cancelClassButton").addEventListener("click", () => resetClassForm());
+$("editClassButton").addEventListener("click", () => { if (selectedClassId) selectClass(selectedClassId); });
+$("classSearch").addEventListener("input", renderClasses);
+
+$("classForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const id = $("classId").value;
+  const name = $("className").value.trim();
+  const grade_level_id = $("classGrade").value;
+  const school_year_id = $("classSchoolYear").value;
+  const mainValue = $("classMainHours").value;
+  const dailyValue = $("classDailyHours").value;
+  if (!name) return setClassMessage("Das Klassenkürzel ist ein Pflichtfeld.", true);
+  if (!grade_level_id || !school_year_id) return setClassMessage("Jahrgangsstufe und Schuljahr müssen ausgewählt werden.", true);
+  if (mainValue && (!Number.isInteger(Number(mainValue)) || Number(mainValue) < 1)) return setClassMessage("Haupt/Tag muss eine positive ganze Zahl sein.", true);
+  if (dailyValue && (!Number.isInteger(Number(dailyValue)) || Number(dailyValue) < 1)) return setClassMessage("Std./Tag muss eine positive ganze Zahl sein.", true);
+  const payload = {
+    name,
+    long_name: $("classLongName").value.trim() || null,
+    grade_level_id,
+    school_year_id,
+    room_id: $("classRoom").value || null,
+    main_hours_per_day: mainValue ? Number(mainValue) : null,
+    max_daily_hours: dailyValue ? Number(dailyValue) : null,
+    lunch_break: $("classLunchBreak").value === "true"
+  };
+  $("saveClassButton").disabled = true;
+  setClassMessage("Klasse wird gespeichert …");
+  const result = id
+    ? await db.from("classes").update(payload).eq("id", id).select("id").single()
+    : await db.from("classes").insert(payload).select("id").single();
+  $("saveClassButton").disabled = false;
+  if (result.error) return setClassMessage("Speichern fehlgeschlagen: " + result.error.message, true);
+  selectedClassId = result.data.id;
+  await loadClasses();
+  selectClass(selectedClassId);
+  setClassMessage(id ? "Klasse aktualisiert." : "Klasse gespeichert.");
+});
+
+$("deleteClassButton").addEventListener("click", async () => {
+  if (!selectedClassId) return;
+  const item = classes.find(entry => entry.id === selectedClassId);
+  if (!confirm("Klasse " + (item?.name || "") + " wirklich löschen? Bestehende Stundenplan- oder Fachzuordnungen können das Löschen verhindern.")) return;
+  const { error } = await db.from("classes").delete().eq("id", selectedClassId);
+  if (error) return setClassMessage("Löschen fehlgeschlagen: " + error.message, true);
+  selectedClassId = null;
+  resetClassForm();
+  await loadClasses();
+  setClassMessage("Klasse gelöscht.");
+});
+
 let teachers = [];
 let selectedTeacherId = null;
 
@@ -531,15 +702,16 @@ $("deleteTeacherButton").addEventListener("click",async()=>{
 
 function showPage(page,button){
   document.querySelectorAll(".ribbon-action[data-page]").forEach(item=>item.classList.toggle("active",item===button));
-  const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers";
-  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers;
-  $("placeholderPage").hidden=isRooms||isSubjects||isTeachers;
+  const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers", isClasses=page==="classes";
+  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers; $("classesPage").hidden=!isClasses;
+  $("placeholderPage").hidden=isRooms||isSubjects||isTeachers||isClasses;
   $("placeholderTitle").textContent=button.textContent.trim(); $("pageTitle").textContent=button.textContent.trim();
   if(isSubjects)renderSubjects();
   if(isTeachers)renderTeachers();
+  if(isClasses)renderClasses();
 }
 document.querySelectorAll(".ribbon-action[data-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.page,button)));
-$("refreshButton").addEventListener("click",async()=>{await loadRooms();await loadSubjects();await loadTeachers();});
+$("refreshButton").addEventListener("click",async()=>{await loadRooms();await loadSubjects();await loadTeachers();await loadClasses();});
 
 db.auth.onAuthStateChange((_event, session) => {
   if (!session) showLogin();
