@@ -7,3 +7,15 @@
 #teachingForm select[multiple]{min-height:112px}
 #teachingForm input[readonly]{background:#eef1f5;color:#59616d}
 #teachingForm small{display:block;color:#69717d;margin-top:4px;line-height:1.35}
+
+/* Unterricht: klassenorientierte Stammdatenverwaltung */
+.teaching-class-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.teaching-class-picker{display:flex;flex-direction:column;gap:6px;min-width:220px}
+.teaching-class-picker label{font-size:.82rem;font-weight:650;color:var(--muted,#667085)}
+.teaching-class-picker select{min-width:220px;max-width:320px}
+.teaching-actions{flex:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.teaching-actions .search{min-width:190px;flex:1}
+#teachingForm select[multiple]{min-height:112px}
+#teachingForm input[readonly]{background:#eef1f5;color:#59616d}
+#teachingForm small{display:block;color:#69717d;margin-top:4px;line-height:1.35}
+#teachingTable .subject-chip{display:inline-block;padding:3px 7px;border-radius:4px;color:#20242a}
