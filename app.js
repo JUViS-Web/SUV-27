@@ -40,6 +40,7 @@ async function startApp() {
   $("connectionState").textContent = "Mit SUV-Datenbank verbunden";
   await loadRooms();
   await loadSubjects();
+  await loadTeachers();
 }
 
 function showLogin(message = "") {
@@ -206,7 +207,7 @@ $("editRoomButton").addEventListener("click", () => {
   if (selectedRoomId) selectRoom(selectedRoomId);
 });
 $("refreshButton").addEventListener("click", async () => {
-  await Promise.all([loadRooms(), loadSubjects()]);
+  await Promise.all([loadRooms(), loadSubjects(), loadTeachers()]);
 });
 $("roomSearch").addEventListener("input", renderRooms);
 
@@ -378,16 +379,167 @@ $("deleteSubjectButton").addEventListener("click",async()=>{
   if(error)return setSubjectMessage("Löschen fehlgeschlagen: "+error.message,true);
   selectedSubjectId=null; resetSubjectForm(); await loadSubjects(); setSubjectMessage("Fach gelöscht.");
 });
+
+let teachers = [];
+let selectedTeacherId = null;
+
+function setTeacherMessage(message, isError = false) {
+  $("teacherMessage").textContent = message;
+  $("teacherMessage").style.color = isError ? "#a12626" : "#4e5e79";
+}
+
+async function loadTeachers() {
+  const { data, error } = await db.from("teachers")
+    .select("id,first_name,last_name,short_code,weekly_required_hours,is_active,room_id,free_periods_target,max_daily_hours,lunch_break")
+    .order("last_name").order("first_name");
+  if (error) {
+    setTeacherMessage("Lehrkräfte konnten nicht geladen werden: " + error.message, true);
+    return;
+  }
+  teachers = data || [];
+  updateTeacherRoomOptions();
+  if (!$("teachersPage").hidden) renderTeachers();
+}
+
+function updateTeacherRoomOptions(selectedId = "") {
+  const select = $("teacherRoom");
+  const current = selectedId || select.value;
+  select.replaceChildren(new Option("Kein Stammraum", ""));
+  rooms.filter(room => room.is_active !== false).forEach(room => {
+    select.add(new Option(room.name + (room.long_name ? " – " + room.long_name : ""), room.id));
+  });
+  select.value = current;
+}
+
+function renderTeachers() {
+  const query = $("teacherSearch").value.trim().toLocaleLowerCase("de");
+  const visible = teachers.filter(teacher => {
+    const roomName = rooms.find(room => room.id === teacher.room_id)?.name || "";
+    return [teacher.first_name,teacher.last_name,teacher.short_code,roomName]
+      .some(value => String(value || "").toLocaleLowerCase("de").includes(query));
+  });
+  const tbody = $("teachersTable");
+  tbody.replaceChildren();
+  if (!visible.length) {
+    const row=document.createElement("tr"), cell=document.createElement("td");
+    cell.colSpan=9; cell.className="empty";
+    cell.textContent=query?"Keine passenden Lehrkräfte gefunden.":"Noch keine Lehrkräfte vorhanden.";
+    row.append(cell); tbody.append(row);
+  }
+  visible.forEach(teacher => {
+    const row=document.createElement("tr");
+    row.className=teacher.id===selectedTeacherId?"selected":"";
+    const roomName=rooms.find(room=>room.id===teacher.room_id)?.name || "–";
+    const values=[teacher.short_code,teacher.first_name,teacher.last_name,roomName,
+      teacher.weekly_required_hours,teacher.free_periods_target,teacher.max_daily_hours ?? "–",
+      teacher.lunch_break?"Ja":"Nein",teacher.is_active===false?"Inaktiv":"Aktiv"];
+    values.forEach(value=>{const cell=document.createElement("td");cell.textContent=safeText(value);row.append(cell);});
+    row.addEventListener("click",()=>selectTeacher(teacher.id));
+    tbody.append(row);
+  });
+  $("teacherCount").textContent=visible.length+" von "+teachers.length+" Lehrkräften";
+  $("editTeacherButton").disabled=!selectedTeacherId;
+  $("deleteTeacherButton").disabled=!selectedTeacherId;
+}
+
+function selectTeacher(id) {
+  selectedTeacherId=id;
+  renderTeachers();
+  const teacher=teachers.find(item=>item.id===id);
+  if(!teacher)return;
+  $("teacherId").value=teacher.id;
+  $("teacherFirstName").value=teacher.first_name||"";
+  $("teacherLastName").value=teacher.last_name||"";
+  $("teacherShortCode").value=teacher.short_code||"";
+  $("teacherWeeklyHours").value=teacher.weekly_required_hours ?? 0;
+  $("teacherRoom").value=teacher.room_id||"";
+  $("teacherFreePeriods").value=teacher.free_periods_target ?? 0;
+  $("teacherMaxDailyHours").value=teacher.max_daily_hours ?? "";
+  $("teacherLunchBreak").value=String(Boolean(teacher.lunch_break));
+  $("teacherActive").value=String(teacher.is_active!==false);
+  $("teacherFormTitle").textContent="Lehrkraft "+teacher.short_code;
+  $("teacherFormMode").textContent="Ausgewählter Datensatz";
+  $("saveTeacherButton").textContent="Änderungen speichern";
+  $("cancelTeacherButton").hidden=false;
+}
+
+function resetTeacherForm(clearSelection=true) {
+  $("teacherForm").reset();
+  $("teacherId").value="";
+  $("teacherWeeklyHours").value="0";
+  $("teacherFreePeriods").value="0";
+  $("teacherFormTitle").textContent="Neue Lehrkraft";
+  $("teacherFormMode").textContent="Neuer Datensatz";
+  $("saveTeacherButton").textContent="Lehrkraft speichern";
+  $("cancelTeacherButton").hidden=false;
+  updateTeacherRoomOptions("");
+  if(clearSelection)selectedTeacherId=null;
+  if(clearSelection)renderTeachers();
+  setTeacherMessage("");
+}
+
+$("newTeacherButton").addEventListener("click",()=>resetTeacherForm());
+$("cancelTeacherButton").addEventListener("click",()=>resetTeacherForm());
+$("editTeacherButton").addEventListener("click",()=>{if(selectedTeacherId)selectTeacher(selectedTeacherId);});
+$("teacherSearch").addEventListener("input",renderTeachers);
+
+$("teacherForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const id=$("teacherId").value;
+  const first_name=$("teacherFirstName").value.trim();
+  const last_name=$("teacherLastName").value.trim();
+  const short_code=$("teacherShortCode").value.trim();
+  const weekly_required_hours=Number($("teacherWeeklyHours").value);
+  const free_periods_target=Number($("teacherFreePeriods").value);
+  const maxDaily=$("teacherMaxDailyHours").value;
+  if(!first_name||!last_name||!short_code)return setTeacherMessage("Vorname, Nachname und Kürzel sind Pflichtfelder.",true);
+  if(!Number.isFinite(weekly_required_hours)||weekly_required_hours<0)return setTeacherMessage("Die Wochenstunden müssen mindestens 0 betragen.",true);
+  if(!Number.isInteger(free_periods_target)||free_periods_target<0)return setTeacherMessage("Die Soll-Hohlstunden müssen eine ganze Zahl ab 0 sein.",true);
+  if(maxDaily && (!Number.isInteger(Number(maxDaily))||Number(maxDaily)<1))return setTeacherMessage("Std./Tag muss eine positive ganze Zahl sein.",true);
+  const payload={
+    first_name,last_name,short_code,weekly_required_hours,
+    room_id:$("teacherRoom").value||null,
+    free_periods_target,
+    max_daily_hours:maxDaily?Number(maxDaily):null,
+    lunch_break:$("teacherLunchBreak").value==="true",
+    is_active:$("teacherActive").value==="true"
+  };
+  $("saveTeacherButton").disabled=true;
+  setTeacherMessage("Lehrkraft wird gespeichert …");
+  const result=id
+    ?await db.from("teachers").update(payload).eq("id",id).select("id").single()
+    :await db.from("teachers").insert(payload).select("id").single();
+  $("saveTeacherButton").disabled=false;
+  if(result.error)return setTeacherMessage("Speichern fehlgeschlagen: "+result.error.message,true);
+  selectedTeacherId=result.data.id;
+  await loadTeachers();
+  selectTeacher(selectedTeacherId);
+  setTeacherMessage(id?"Lehrkraft aktualisiert.":"Lehrkraft gespeichert.");
+});
+
+$("deleteTeacherButton").addEventListener("click",async()=>{
+  if(!selectedTeacherId)return;
+  const teacher=teachers.find(item=>item.id===selectedTeacherId);
+  if(!confirm("Lehrkraft "+(teacher?.short_code||"")+" wirklich löschen? Bestehende Stundenplan- oder Fachzuordnungen können das Löschen verhindern."))return;
+  const {error}=await db.from("teachers").delete().eq("id",selectedTeacherId);
+  if(error)return setTeacherMessage("Löschen fehlgeschlagen: "+error.message,true);
+  selectedTeacherId=null;
+  resetTeacherForm();
+  await loadTeachers();
+  setTeacherMessage("Lehrkraft gelöscht.");
+});
+
 function showPage(page,button){
   document.querySelectorAll(".ribbon-action[data-page]").forEach(item=>item.classList.toggle("active",item===button));
-  const isRooms=page==="rooms", isSubjects=page==="subjects";
-  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects;
-  $("placeholderPage").hidden=isRooms||isSubjects;
+  const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers";
+  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers;
+  $("placeholderPage").hidden=isRooms||isSubjects||isTeachers;
   $("placeholderTitle").textContent=button.textContent.trim(); $("pageTitle").textContent=button.textContent.trim();
   if(isSubjects)renderSubjects();
+  if(isTeachers)renderTeachers();
 }
 document.querySelectorAll(".ribbon-action[data-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.page,button)));
-$("refreshButton").addEventListener("click",async()=>{await loadRooms();await loadSubjects();});
+$("refreshButton").addEventListener("click",async()=>{await loadRooms();await loadSubjects();await loadTeachers();});
 
 db.auth.onAuthStateChange((_event, session) => {
   if (!session) showLogin();
