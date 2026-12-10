@@ -788,10 +788,22 @@ $("teachingForm").addEventListener("submit",async event=>{
  const saved=id?await db.from("grade_course_groups").update(payload).eq("id",id).select("id,teaching_number").single():await db.from("grade_course_groups").insert(payload).select("id,teaching_number").single();
  if(saved.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Speichern fehlgeschlagen: "+saved.error.message,true);}
  const groupId=saved.data.id,links=teachingClasses.filter(x=>x.grade_course_group_id===groupId);
- if(!links.length){const r=await db.from("grade_course_group_classes").insert({grade_course_group_id:groupId,class_id:classId});if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassenzuordnung fehlgeschlagen: "+r.error.message,true);}}
- else if(links.length===1&&links[0].class_id!==classId){const r=await db.from("grade_course_group_classes").update({class_id:classId}).eq("id",links[0].id);if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassenzuordnung fehlgeschlagen: "+r.error.message,true);}}
+ const currentIds=links.map(x=>x.class_id);
+ const toRemove=links.filter(x=>!classIds.includes(x.class_id));
+ const toAdd=classIds.filter(classId=>!currentIds.includes(classId));
+ if(toRemove.length){
+  const r=await db.from("grade_course_group_classes").delete().in("id",toRemove.map(x=>x.id));
+  if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassenzuordnungen konnten nicht aktualisiert werden: "+r.error.message,true);}
+ }
+ if(toAdd.length){
+  const r=await db.from("grade_course_group_classes").insert(toAdd.map(class_id=>({grade_course_group_id:groupId,class_id})));
+  if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassenzuordnung fehlgeschlagen: "+r.error.message,true);}
+ }
  const room_id=$("teachingRoom").value||null,baseRoom=$("teachingBaseRoom").value||null;
- const cr=await db.from("classes").update({room_id:baseRoom}).eq("id",classId);if(cr.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraum konnte nicht gespeichert werden: "+cr.error.message,true);}
+ if(classIds.length===1){
+  const cr=await db.from("classes").update({room_id:baseRoom}).eq("id",classIds[0]);
+  if(cr.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraum konnte nicht gespeichert werden: "+cr.error.message,true);}
+ }
  const existing=teachingCourses.filter(x=>x.grade_course_group_id===groupId).sort((a,b)=>a.course_number-b.course_number);
  for(let i=0;i<Math.max(existing.length,teacherIds.length,1);i++){
   const teacher_id=teacherIds[i]||null;
