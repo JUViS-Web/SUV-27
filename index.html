@@ -212,7 +212,7 @@
           <form id="teachingForm"><input id="teachingId" type="hidden">
             <div class="form-grid">
               <div><label for="teachingNumber">Unterrichtsnummer</label><input id="teachingNumber" readonly placeholder="Wird automatisch vergeben"></div>
-              <div><label for="teachingClass">Klasse *</label><select id="teachingClass" required></select><small id="teachingClassHint">Ein neuer Eintrag wird zunächst einer Klasse zugeordnet.</small></div>
+              <div class="wide"><label for="teachingClass">Klassen *</label><select id="teachingClass" multiple size="5" required></select><small id="teachingClassHint">Mehrere Klassen auswählen, auch jahrgangsübergreifend.</small></div>
               <div><label for="teachingWeekly">Wochenstunden (WST) *</label><input id="teachingWeekly" type="number" min="1" max="40" step="1" required></div>
               <div><label for="teachingAnnual">Jahresstunden (JST)</label><input id="teachingAnnual" type="number" min="0" max="1200"></div>
               <div><label for="teachingSubject">Fach *</label><select id="teachingSubject" required></select></div>
