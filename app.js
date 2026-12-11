@@ -877,7 +877,7 @@ function renderTeaching(){
    tr.append(selectCell);
    vals.forEach((v,i)=>{const td=document.createElement("td");if(i===6&&member.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=member.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
    tr.title=isCoupled?"Teil der Kopplung "+root.teaching_number:"Unterricht auswählen und über Bearbeiten öffnen.";
-   tr.addEventListener("click",()=>{selectedDistributionId=null;selectTeaching(member.id);});body.append(tr);
+   tr.addEventListener("click",event=>{if(event.target.closest(".teaching-edit-cell"))return;selectedDistributionId=null;selectTeaching(member.id);});body.append(tr);
   });
  });
  $("teachingCount").textContent=(teachingGroups.length+distributionRows.length)+" Einträge ("+distributionRows.length+" aus Unterrichtsverteilung) · "+($("teachingClassFilter").selectedOptions[0]?.textContent||"keine Klasse");
@@ -1086,6 +1086,7 @@ function createTeachingDragPicker(items, selectedIds, label){
   const details=document.createElement("details");details.className="teaching-dnd-options";
   const summary=document.createElement("summary");summary.textContent="＋ "+label+" hinzufügen";details.append(summary);
   const available=document.createElement("div");available.className="teaching-dnd-available";available.setAttribute("aria-label",label+" – zum Ziehen");
+  details.addEventListener("toggle",()=>{if(!details.open)root.dispatchEvent(new Event("selectioncommit"));});
   const render=()=>{
     selected.replaceChildren();
     if(!chosen.size){const empty=document.createElement("span");empty.className="teaching-dnd-empty";empty.textContent="Hierher ziehen";selected.append(empty);}
@@ -1172,7 +1173,7 @@ function makeInlineControls(tr, data){
   save.addEventListener("click",saveNow);
   [weekly,annual,subject,double,block].forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveNow();}}));
   subject.addEventListener("change",saveNow);
-  [teachersPicker,classesPicker,roomsPicker,baseRoomsPicker].forEach(p=>p.addEventListener("selectionchange",()=>{if(data.teachingId)saveNow();}));
+  [teachersPicker,classesPicker,roomsPicker,baseRoomsPicker].forEach(p=>p.addEventListener("selectioncommit",saveNow));
   const setCell=(index,node)=>{if(cells[index]){cells[index].replaceChildren(node);cells[index].classList.add("teaching-edit-cell");}};
   setCell(4,weekly);setCell(5,annual);setCell(6,teachersPicker);setCell(7,subject);setCell(8,classesPicker);setCell(9,roomsPicker);setCell(10,baseRoomsPicker);setCell(11,double);
   const blockWrap=document.createElement("div");blockWrap.className="teaching-inline-block";blockWrap.append(block,status,save);setCell(12,blockWrap);
@@ -1189,7 +1190,8 @@ function decorateSelectedTeachingRow(){
       const group=teachingGroups.find(x=>x.id===selectedTeachingId);
       if(group){
         const courseRows=teachingCourses.filter(x=>x.grade_course_group_id===selectedTeachingId);
-        const classIds=teachingClasses.filter(x=>x.grade_course_group_id===selectedTeachingId).map(x=>x.class_id);
+        const linkedClassIds=teachingClasses.filter(x=>x.grade_course_group_id===selectedTeachingId).map(x=>x.class_id);
+        const classIds=linkedClassIds.length?linkedClassIds:classes.filter(x=>x.grade_level_id===group.grade_level_id&&x.school_year_id===group.school_year_id).map(x=>x.id);
         const roomIds=[...new Set(teachingGroupRooms.filter(x=>x.grade_course_group_id===selectedTeachingId).map(x=>x.room_id).concat(courseRows.map(x=>x.room_id).filter(Boolean)))];
         const baseRoomIds=[...new Set(classRoomLinks.filter(x=>classIds.includes(x.class_id)).map(x=>x.room_id).concat(classIds.map(cid=>classes.find(x=>x.id===cid)?.room_id).filter(Boolean)))];
         makeInlineControls(row,{teachingId:selectedTeachingId,weekly:group.weekly_periods,annual:group.annual_periods,subjectId:group.subject_id,double:group.double_lesson_pattern,block:group.block,teacherIds:[...new Set(courseRows.map(x=>x.teacher_id).filter(Boolean))],classIds,roomIds,baseRoomIds});
@@ -1220,8 +1222,7 @@ function appendTeachingEntryRow(){
   const controls={teachingId:"",weekly,annual,subject,double,block,teachers:teacherPicker,classes:classPicker,rooms:roomPicker,baseRooms:baseRoomPicker};
   const saveNow=()=>submitTeachingInline(status,controls);save.addEventListener("click",saveNow);
   [weekly,annual,subject,double,block].forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveNow();}}));
-  subject.addEventListener("change",()=>{if(weekly.value&&classPicker.getSelectedIds().length)saveNow();});
-  [teacherPicker,classPicker,roomPicker,baseRoomPicker].forEach(p=>p.addEventListener("selectionchange",()=>{if(weekly.value&&subject.value&&classPicker.getSelectedIds().length)saveNow();}));
+  /* Neue Zeile wird erst mit Enter oder Plus verbindlich angelegt. */
   tr.cells[12].append(status,save);
   body.append(tr);
 }
