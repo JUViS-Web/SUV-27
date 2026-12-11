@@ -936,11 +936,12 @@ $("teachingForm").addEventListener("submit",async event=>{
  const payload={school_year_id:cl.school_year_id,grade_level_id:cl.grade_level_id,subject_id,weekly_periods,annual_periods:annual?Number(annual):null,double_lesson_pattern:$("teachingDouble").value.trim()||null,block:block?Number(block):null,course_count:Math.max(1,teacherIds.length)};
  $("saveTeachingButton").disabled=true;setTeachingMessage("Unterricht wird gespeichert …");
  const existingGroup=!id?teachingGroups.find(group=>group.school_year_id===payload.school_year_id&&group.grade_level_id===payload.grade_level_id&&group.subject_id===subject_id):null;
+ if(existingGroup)payload.course_count=Math.max(Number(existingGroup.course_count||1),payload.course_count);
  const saved=id?await db.from("grade_course_groups").update(payload).eq("id",id).select("id,teaching_number").single():existingGroup?await db.from("grade_course_groups").update(payload).eq("id",existingGroup.id).select("id,teaching_number").single():await db.from("grade_course_groups").insert(payload).select("id,teaching_number").single();
  if(saved.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Speichern fehlgeschlagen: "+saved.error.message,true);}
  const groupId=saved.data.id,links=teachingClasses.filter(x=>x.grade_course_group_id===groupId);
  const currentIds=links.map(x=>x.class_id);
- const toRemove=links.filter(x=>!classIds.includes(x.class_id));
+ const toRemove=id?links.filter(x=>!classIds.includes(x.class_id)):[];
  const toAdd=classIds.filter(classId=>!currentIds.includes(classId));
  if(toRemove.length){
   const r=await db.from("grade_course_group_classes").delete().in("id",toRemove.map(x=>x.id));
@@ -956,10 +957,20 @@ $("teachingForm").addEventListener("submit",async event=>{
   if(cr.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraum konnte nicht gespeichert werden: "+cr.error.message,true);}
  }
  const existing=teachingCourses.filter(x=>x.grade_course_group_id===groupId).sort((a,b)=>a.course_number-b.course_number);
- for(let i=0;i<Math.max(existing.length,teacherIds.length,1);i++){
-  const teacher_id=teacherIds[i]||null;
-  const r=existing[i]?await db.from("grade_courses").update({teacher_id,room_id}).eq("id",existing[i].id):await db.from("grade_courses").insert({grade_course_group_id:groupId,course_number:i+1,course_name:"Unterricht "+(i+1),teacher_id,room_id});
-  if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkraft-/Raumzuordnung fehlgeschlagen: "+r.error.message,true);}
+ if(existingGroup&&!id){
+  const missingTeachers=teacherIds.filter(teacherId=>!existing.some(course=>course.teacher_id===teacherId));
+  for(const teacher_id of missingTeachers){
+   const number=existing.reduce((max,course)=>Math.max(max,course.course_number),0)+1;
+   const added=await db.from("grade_courses").insert({grade_course_group_id:groupId,course_number:number,course_name:"Unterricht "+number,teacher_id,room_id});
+   if(added.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Zusätzliche Lehrkraft konnte nicht zugeordnet werden: "+added.error.message,true);}
+   existing.push({course_number:number,teacher_id});
+  }
+ }else{
+  for(let i=0;i<Math.max(existing.length,teacherIds.length,1);i++){
+   const teacher_id=teacherIds[i]||null;
+   const r=existing[i]?await db.from("grade_courses").update({teacher_id,room_id}).eq("id",existing[i].id):await db.from("grade_courses").insert({grade_course_group_id:groupId,course_number:i+1,course_name:"Unterricht "+(i+1),teacher_id,room_id});
+   if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkraft-/Raumzuordnung fehlgeschlagen: "+r.error.message,true);}
+  }
  }
  if(id){
   const original=teachingGroups.find(x=>x.id===groupId)?.source_class_subject_id;
