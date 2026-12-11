@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#D6DFFC">
   <title>SUV 27 – Schulunterrichtsverwaltung</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/svg+xml" href="assets/suv27-logo-light.svg" media="(prefers-color-scheme: light)">
+  <link rel="icon" type="image/svg+xml" href="assets/suv27-logo-dark.svg" media="(prefers-color-scheme: dark)">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script defer src="app.js"></script>
@@ -13,7 +15,7 @@
 <body>
   <section id="loginScreen" class="login-screen">
     <form id="loginForm" class="login-panel">
-      <div class="brand-mark">27</div>
+      <picture class="brand-logo"><source media="(prefers-color-scheme: dark)" srcset="assets/suv27-logo-dark.svg"><img src="assets/suv27-logo-light.svg" alt="SUV 27"></picture>
       <h1>SUV 27</h1>
       <p>Schulunterrichtsverwaltung</p>
       <label for="email">E-Mail-Adresse</label>
@@ -27,7 +29,7 @@
 
   <div id="application" hidden>
     <header class="app-header">
-      <div class="brand"><div class="brand-mark">27</div><div><strong>SUV 27</strong><small>Schulunterrichtsverwaltung</small></div></div>
+      <div class="brand"><picture class="brand-logo header-logo"><source media="(prefers-color-scheme: dark)" srcset="assets/suv27-logo-dark.svg"><img src="assets/suv27-logo-light.svg" alt="SUV 27"></picture><div><strong>SUV 27</strong><small>Schulunterrichtsverwaltung</small></div></div>
       <div class="header-user"><span id="currentUser"></span><button id="logoutButton" class="plain">Abmelden</button></div>
     </header>
     <nav class="tabs" aria-label="Hauptnavigation">
