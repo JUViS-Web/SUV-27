@@ -830,10 +830,10 @@ function renderTeaching(){
  if(!roots.length&&!distributionRows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.className="empty";td.textContent=filter==="__unassigned__"?"Keine nicht zugeordneten Einträge.":filter?"Für diese Klasse sind noch keine Unterrichtseinträge angelegt.":"Bitte zuerst eine Klasse auswählen.";tr.append(td);body.append(tr);}
  distributionRows.forEach(entry=>{
   const ts=(entry.class_subject_teachers||[]).map(x=>x.teacher?.short_code).filter(Boolean);
-  const vals=["","UV","1, "+ts.length,"–",entry.weekly_periods,"–",ts.join(", ")||"–",entry.subject?.short_code||entry.subject?.name||"–",entry.classes?.name||"–","–",entry.classes?.room?.name||"–","–","–"];
+  const vals=["","–","1, "+ts.length,"–",entry.weekly_periods,"–",ts.join(", ")||"–",entry.subject?.short_code||entry.subject?.name||"–",entry.classes?.name||"–","–",entry.classes?.room?.name||"–","–","–"];
   const tr=document.createElement("tr");tr.className="distribution-teaching-row"+(entry.id===selectedDistributionId?" selected":"");
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===7&&entry.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=entry.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
-  tr.title="Regulärer Unterricht aus der Unterrichtsverteilung – anklicken zum Bearbeiten";
+  tr.title="Unterricht aus der Unterrichtsverteilung – anklicken und speichern, um ihn als regulären Unterricht mit Unterrichtsnummer zu übernehmen";
   tr.addEventListener("click",()=>selectDistributionTeaching(entry.id));body.append(tr);
  });
  roots.forEach(root=>{
