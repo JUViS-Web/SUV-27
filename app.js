@@ -1095,7 +1095,7 @@ function appendTeachingEntryRow(){
   const baseRoomSelect=makeSelect(roomOptions,false,"Stammraum …");addCell(baseRoomSelect);
   const doubleInput=makeInput("text","z. B. 2 zu 1");doubleInput.maxLength=30;addCell(doubleInput);
   const blockInput=makeInput("number","Block");blockInput.min="1";blockInput.max="40";addCell(blockInput);
-  const status=document.createElement("span");status.className="muted";status.textContent="Enter = speichern";status.style.whiteSpace="nowrap";addCell(status);
+  const status=document.createElement("span");status.className="muted";status.textContent="Enter = speichern";status.style.whiteSpace="nowrap";
   const save=async()=>{
     if(tr.dataset.saving==="1")return;
     if(!weekly.value||!subjectSelect.value||!classSelect.selectedOptions.length){
@@ -1122,7 +1122,7 @@ function appendTeachingEntryRow(){
   [weekly,annual,teacherSelect,subjectSelect,classSelect,roomSelect,baseRoomSelect,doubleInput,blockInput].forEach(el=>{
     el.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();save();}});
   });
-  const saveButton=document.createElement("button");saveButton.type="button";saveButton.textContent="＋";saveButton.title="Unterricht speichern";saveButton.addEventListener("click",save);addCell(saveButton);
+  const saveButton=document.createElement("button");saveButton.type="button";saveButton.textContent="＋";saveButton.title="Unterricht speichern";saveButton.addEventListener("click",save);const blockCell=tr.lastElementChild;blockCell.append(status,saveButton);
   body.append(tr);
 }
 
