@@ -870,7 +870,7 @@ function renderTeaching(){
   members.forEach((member,index)=>{
    const ownCourses=courses.filter(x=>x.grade_course_group_id===member.id),ownLinks=teachingClasses.filter(x=>x.grade_course_group_id===member.id);
    const teacherNames=[...new Map(ownCourses.filter(x=>x.teacher_id&&x.teacher).map(x=>[x.teacher_id,x.teacher])).values()].map(x=>x.short_code).join(", ")||"–";
-   const vals=[index===0?root.teaching_number:"",index===0?links.length+", "+new Set(courses.map(x=>x.teacher_id).filter(Boolean)).size:"",index===0?Math.max(0,Number(root.weekly_periods||0)-planned):"",index===0?root.weekly_periods:"",index===0?(root.annual_periods??"–"):"",teacherNames,member.subject?.short_code||member.subject?.name||"–",ownLinks.map(x=>x.class?.name).filter(Boolean).join(", ")||"Nicht zugeordnet",[...new Set(ownCourses.map(x=>x.room?.name).filter(Boolean))].join(", ")||"–",[...new Set(ownLinks.map(x=>x.class?.room?.name).filter(Boolean))].join(", ")||"–",member.double_lesson_pattern||"–",member.block??"–"];
+   const vals=[index===0?root.teaching_number:"",index===0?links.length+", "+new Set(courses.map(x=>x.teacher_id).filter(Boolean)).size:"",index===0?Math.max(0,Number(root.weekly_periods||0)-planned):"",index===0?root.weekly_periods:"",index===0?(root.annual_periods??"–"):"",teacherNames,member.subject?.short_code||member.subject?.name||"–",ownLinks.map(x=>x.class?.name).filter(Boolean).join(", ")||"Nicht zugeordnet",[...new Set(teachingGroupRooms.filter(x=>x.grade_course_group_id===member.id).map(x=>x.room?.name).filter(Boolean).concat(ownCourses.map(x=>x.room?.name).filter(Boolean)))].join(", ")||"–",[...new Set(classRoomLinks.filter(x=>ownLinks.some(link=>link.class_id===x.class_id)).map(x=>x.room?.name).filter(Boolean).concat(ownLinks.map(x=>x.class?.room?.name).filter(Boolean)))].join(", ")||"–",member.double_lesson_pattern||"–",member.block??"–"];
    const tr=document.createElement("tr");tr.dataset.teachingId=member.id;tr.className=(member.id===selectedTeachingId?"selected ":"")+(isCoupled?"coupled-teaching-row":"");
    const selectCell=document.createElement("td");
    if(index===0){const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="teaching";checkbox.dataset.selectionId=root.id;checkbox.checked=members.every(x=>selectedTeachingIds.has(x.id));checkbox.setAttribute("aria-label","Unterricht Nr. "+root.teaching_number+" auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleTeachingSelection(root.id,checkbox.checked));selectCell.append(checkbox);}
@@ -986,10 +986,17 @@ $("teachingForm").addEventListener("submit",async event=>{
   const r=await db.from("grade_course_group_classes").insert(toAdd.map(class_id=>({grade_course_group_id:groupId,class_id})));
   if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Klassenzuordnung fehlgeschlagen: "+r.error.message,true);}
  }
- const room_id=$("teachingRoom").value||null,baseRoom=$("teachingBaseRoom").value||null;
- if(classIds.length===1){
-  const cr=await db.from("classes").update({room_id:baseRoom}).eq("id",classIds[0]);
-  if(cr.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraum konnte nicht gespeichert werden: "+cr.error.message,true);}
+ const roomIds=[...$("teachingRoomMulti").selectedOptions].map(x=>x.value),baseRoomIds=[...$("teachingBaseRoomMulti").selectedOptions].map(x=>x.value);
+ const room_id=roomIds[0]||$("teachingRoom").value||null,baseRoom=baseRoomIds[0]||$("teachingBaseRoom").value||null;
+ const oldGroupRooms=await db.from("grade_course_group_rooms").delete().eq("grade_course_group_id",groupId);
+ if(oldGroupRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Fachraumzuordnungen konnten nicht aktualisiert werden: "+oldGroupRooms.error.message,true);}
+ if(roomIds.length){const insertedRooms=await db.from("grade_course_group_rooms").insert(roomIds.map(room_id=>({grade_course_group_id:groupId,room_id})));if(insertedRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Fachräume konnten nicht gespeichert werden: "+insertedRooms.error.message,true);}}
+ for(const classId of classIds){
+  const removedClassRooms=await db.from("class_rooms").delete().eq("class_id",classId);
+  if(removedClassRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraumzuordnungen konnten nicht aktualisiert werden: "+removedClassRooms.error.message,true);}
+  if(baseRoomIds.length){const insertedClassRooms=await db.from("class_rooms").insert(baseRoomIds.map(room_id=>({class_id:classId,room_id})));if(insertedClassRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammräume konnten nicht gespeichert werden: "+insertedClassRooms.error.message,true);}}
+  const primaryRoom=await db.from("classes").update({room_id:baseRoom}).eq("id",classId);
+  if(primaryRoom.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Hauptstammraum konnte nicht gespeichert werden: "+primaryRoom.error.message,true);}
  }
  const existing=teachingCourses.filter(x=>x.grade_course_group_id===groupId).sort((a,b)=>a.course_number-b.course_number);
  if(existingGroup&&!id){
@@ -1167,7 +1174,7 @@ function makeInlineControls(tr, data){
   subject.addEventListener("change",saveNow);
   [teachersPicker,classesPicker,roomsPicker,baseRoomsPicker].forEach(p=>p.addEventListener("selectionchange",()=>{if(data.teachingId)saveNow();}));
   const setCell=(index,node)=>{if(cells[index]){cells[index].replaceChildren(node);cells[index].classList.add("teaching-edit-cell");}};
-  setCell(5,weekly);setCell(6,annual);setCell(7,teachersPicker);setCell(8,subject);setCell(9,classesPicker);setCell(10,roomsPicker);setCell(11,baseRoomsPicker);setCell(12,double);
+  setCell(4,weekly);setCell(5,annual);setCell(6,teachersPicker);setCell(7,subject);setCell(8,classesPicker);setCell(9,roomsPicker);setCell(10,baseRoomsPicker);setCell(11,double);
   const blockWrap=document.createElement("div");blockWrap.className="teaching-inline-block";blockWrap.append(block,status,save);setCell(13,blockWrap);
   window.__teachingInlineStatus=status;
   return controls;
