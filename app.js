@@ -1511,6 +1511,7 @@ async function executeTeachingImport() {
     $("teachingImportResult").textContent="Die Daten wurden in SUV 27 gespeichert.";
     button.textContent="Import abgeschlossen";
   } catch(error) {
+    await loadTeaching();
     setTeachingImportMessage("Import wurde mit einem Fehler angehalten: "+error.message,true);
     $("teachingImportResult").textContent="Bitte Datenbank prüfen. Bereits erfolgreich gespeicherte Teilschritte bleiben erhalten.";
     button.disabled=false;button.textContent="Import erneut starten";
