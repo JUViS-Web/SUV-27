@@ -861,7 +861,7 @@ function renderTeaching(){
   const selectCell=document.createElement("td");const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="distribution";checkbox.dataset.selectionId=entry.id;checkbox.checked=selectedDistributionIds.has(entry.id);checkbox.setAttribute("aria-label","Unterricht aus Unterrichtsverteilung auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleDistributionSelection(entry.id,checkbox.checked));selectCell.append(checkbox);tr.append(selectCell);
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===7&&entry.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=entry.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
   tr.title="Unterricht aus der Unterrichtsverteilung – anklicken und speichern, um ihn als regulären Unterricht mit Unterrichtsnummer zu übernehmen";
-  tr.addEventListener("click",()=>selectDistributionTeaching(entry.id));body.append(tr);
+  tr.addEventListener("click",event=>{if(event.target.closest(".teaching-edit-cell"))return;selectDistributionTeaching(entry.id);});body.append(tr);
  });
  roots.forEach(root=>{
   const members=[...getTeachingParallelMembers(root.id)].sort((a,b)=>a.teaching_number-b.teaching_number),isCoupled=members.length>1,ids=new Set(members.map(x=>x.id));
