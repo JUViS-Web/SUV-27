@@ -734,6 +734,7 @@ $("deleteTeacherButton").addEventListener("click",async()=>{
 
 let teachingGroups=[], teachingClasses=[], teachingCourses=[], teachingSlots=[], distributionTeachingEntries=[], distributionGroupLinks=[], selectedTeachingId=null, selectedDistributionId=null, selectedTeachingIds=new Set(), selectedDistributionIds=new Set();
 let parallelGroups=[], parallelMembers=[];
+let teachingGroupRooms=[], classRoomLinks=[];
 function setTeachingMessage(message,isError=false){$("teachingMessage").textContent=message;$("teachingMessage").style.color=isError?"#a12626":"#4e5e79";}
 function teachingClassLabel(c){return c.name+(c.grade_level?.name?" · Jg. "+c.grade_level.name:"");}
 function updateTeachingClassFilter(preferred){
@@ -754,20 +755,27 @@ function updateTeachingFormOptions(sel={}){
  for(const [id,key,label] of [["teachingRoom","roomId","Kein Fachraum festgelegt"],["teachingBaseRoom","baseRoomId","Kein Stammraum festgelegt"]]){
   const el=$(id),old=sel[key]??el.value;el.replaceChildren(new Option(label,""));rooms.filter(x=>x.is_active!==false).forEach(x=>el.add(new Option(x.name+(x.long_name?" – "+x.long_name:""),x.id)));if(old)el.value=old;
  }
+ for(const [id,key] of [["teachingRoomMulti","roomIds"],["teachingBaseRoomMulti","baseRoomIds"]]){
+  const el=$(id);el.replaceChildren();rooms.filter(x=>x.is_active!==false).forEach(x=>el.add(new Option(x.name+(x.long_name?" – "+x.long_name:""),x.id)));
+  const selected=sel[key]??(id==="teachingRoomMulti"?(sel.roomId?[sel.roomId]:[]):(sel.baseRoomId?[sel.baseRoomId]:[]));
+  [...el.options].forEach(o=>o.selected=selected.includes(o.value));
+ }
 }
 function setTeachingBaseRoom(classId,roomId){const c=classes.find(x=>x.id===classId);$("teachingBaseRoom").value=roomId!==undefined?roomId:(c?.room_id||"");}
 async function loadTeaching(){
- const [g,l,c,t,d,pg,pm]=await Promise.all([
+ const [g,l,c,t,d,pg,pm,gr,cr]=await Promise.all([
   db.from("grade_course_groups").select("id,teaching_number,school_year_id,grade_level_id,subject_id,weekly_periods,annual_periods,double_lesson_pattern,block,course_count,source_class_subject_id,grade_level:grade_levels(name),subject:subjects(name,short_code,color),school_year:school_years(name,is_active)").order("teaching_number"),
   db.from("grade_course_group_classes").select("id,grade_course_group_id,class_id,class:classes(name,room_id,room:rooms(name))"),
   db.from("grade_courses").select("id,grade_course_group_id,course_number,teacher_id,room_id,teacher:teachers(first_name,last_name,short_code),room:rooms(name)").order("course_number"),
   db.from("timetable_entries").select("grade_course_id,weekday,period_number").not("grade_course_id","is",null),
   db.from("class_subjects").select("id,class_id,subject_id,weekly_periods,notes,classes:classes(id,name,school_year_id,grade_level_id,room_id,room:rooms(name),grade_level:grade_levels(name)),subject:subjects(id,name,short_code,color),class_subject_teachers(teacher_id,teacher:teachers(id,first_name,last_name,short_code))"),
   db.from("timetable_parallel_groups").select("id,school_year_id,grade_level_id,name,notes,is_active,weekly_periods").eq("is_active",true),
-  db.from("timetable_parallel_group_members").select("id,parallel_group_id,grade_course_group_id")
+  db.from("timetable_parallel_group_members").select("id,parallel_group_id,grade_course_group_id"),
+  db.from("grade_course_group_rooms").select("id,grade_course_group_id,room_id,room:rooms(name)"),
+  db.from("class_rooms").select("id,class_id,room_id,room:rooms(name)")
  ]);
- const err=[g,l,c,t,d,pg,pm].find(x=>x.error);if(err)return setTeachingMessage("Unterrichts- oder Kopplungsdaten konnten nicht geladen werden: "+err.error.message,true);
- teachingGroups=g.data||[];teachingClasses=l.data||[];teachingCourses=c.data||[];teachingSlots=t.data||[];distributionTeachingEntries=d.data||[];parallelGroups=pg.data||[];parallelMembers=pm.data||[];distributionGroupLinks=(await db.from("grade_course_group_class_subjects").select("id,grade_course_group_id,class_subject_id")).data||[];
+ const err=[g,l,c,t,d,pg,pm,gr,cr].find(x=>x.error);if(err)return setTeachingMessage("Unterrichts- oder Kopplungsdaten konnten nicht geladen werden: "+err.error.message,true);
+ teachingGroups=g.data||[];teachingClasses=l.data||[];teachingCourses=c.data||[];teachingSlots=t.data||[];distributionTeachingEntries=d.data||[];parallelGroups=pg.data||[];parallelMembers=pm.data||[];teachingGroupRooms=gr.data||[];classRoomLinks=cr.data||[];distributionGroupLinks=(await db.from("grade_course_group_class_subjects").select("id,grade_course_group_id,class_subject_id")).data||[];
  updateTeachingClassFilter();updateTeachingFormOptions();renderTeaching();
 }
 function getParallelMembers(groupId){return parallelMembers.filter(x=>x.parallel_group_id===groupId).map(x=>teachingGroups.find(g=>g.id===x.grade_course_group_id)).filter(Boolean);}
@@ -849,7 +857,7 @@ function renderTeaching(){
  distributionRows.forEach(entry=>{
   const ts=(entry.class_subject_teachers||[]).map(x=>x.teacher?.short_code).filter(Boolean);
   const vals=["","–","1, "+ts.length,"–",entry.weekly_periods,"–",ts.join(", ")||"–",entry.subject?.short_code||entry.subject?.name||"–",entry.classes?.name||"–","–",entry.classes?.room?.name||"–","–","–"];
-  const tr=document.createElement("tr");tr.className="distribution-teaching-row"+(entry.id===selectedDistributionId?" selected":"");
+  const tr=document.createElement("tr");tr.dataset.distributionId=entry.id;tr.className="distribution-teaching-row"+(entry.id===selectedDistributionId?" selected":"");
   const selectCell=document.createElement("td");const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="distribution";checkbox.dataset.selectionId=entry.id;checkbox.checked=selectedDistributionIds.has(entry.id);checkbox.setAttribute("aria-label","Unterricht aus Unterrichtsverteilung auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleDistributionSelection(entry.id,checkbox.checked));selectCell.append(checkbox);tr.append(selectCell);
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===7&&entry.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=entry.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
   tr.title="Unterricht aus der Unterrichtsverteilung – anklicken und speichern, um ihn als regulären Unterricht mit Unterrichtsnummer zu übernehmen";
@@ -863,7 +871,7 @@ function renderTeaching(){
    const ownCourses=courses.filter(x=>x.grade_course_group_id===member.id),ownLinks=teachingClasses.filter(x=>x.grade_course_group_id===member.id);
    const teacherNames=[...new Map(ownCourses.filter(x=>x.teacher_id&&x.teacher).map(x=>[x.teacher_id,x.teacher])).values()].map(x=>x.short_code).join(", ")||"–";
    const vals=[index===0?root.teaching_number:"",index===0?links.length+", "+new Set(courses.map(x=>x.teacher_id).filter(Boolean)).size:"",index===0?Math.max(0,Number(root.weekly_periods||0)-planned):"",index===0?root.weekly_periods:"",index===0?(root.annual_periods??"–"):"",teacherNames,member.subject?.short_code||member.subject?.name||"–",ownLinks.map(x=>x.class?.name).filter(Boolean).join(", ")||"Nicht zugeordnet",[...new Set(ownCourses.map(x=>x.room?.name).filter(Boolean))].join(", ")||"–",[...new Set(ownLinks.map(x=>x.class?.room?.name).filter(Boolean))].join(", ")||"–",member.double_lesson_pattern||"–",member.block??"–"];
-   const tr=document.createElement("tr");tr.className=(member.id===selectedTeachingId?"selected ":"")+(isCoupled?"coupled-teaching-row":"");
+   const tr=document.createElement("tr");tr.dataset.teachingId=member.id;tr.className=(member.id===selectedTeachingId?"selected ":"")+(isCoupled?"coupled-teaching-row":"");
    const selectCell=document.createElement("td");
    if(index===0){const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="teaching";checkbox.dataset.selectionId=root.id;checkbox.checked=members.every(x=>selectedTeachingIds.has(x.id));checkbox.setAttribute("aria-label","Unterricht Nr. "+root.teaching_number+" auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleTeachingSelection(root.id,checkbox.checked));selectCell.append(checkbox);}
    tr.append(selectCell);
@@ -886,7 +894,7 @@ function selectTeaching(id){
  const links=teachingClasses.filter(x=>x.grade_course_group_id===id),courses=teachingCourses.filter(x=>x.grade_course_group_id===id).sort((a,b)=>a.course_number-b.course_number);
  const classIds=links.length?links.map(x=>x.class_id):classes.filter(x=>x.grade_level_id===g.grade_level_id&&x.school_year_id===g.school_year_id).map(x=>x.id);
  $("teachingId").value=id;$("teachingNumber").value=g.teaching_number;$("teachingWeekly").value=g.weekly_periods;$("teachingAnnual").value=g.annual_periods??"";$("teachingDouble").value=g.double_lesson_pattern||"";$("teachingBlock").value=g.block??"";
- updateTeachingFormOptions({classIds,subjectId:g.subject_id,teacherIds:[...new Set(courses.map(x=>x.teacher_id).filter(Boolean))],roomId:courses.find(x=>x.room_id)?.room_id||"",baseRoomId:classes.find(x=>x.id===classIds[0])?.room_id||""});
+ updateTeachingFormOptions({classIds,subjectId:g.subject_id,teacherIds:[...new Set(courses.map(x=>x.teacher_id).filter(Boolean))],roomId:courses.find(x=>x.room_id)?.room_id||"",roomIds:[...new Set(teachingGroupRooms.filter(x=>x.grade_course_group_id===id).map(x=>x.room_id).concat(courses.map(x=>x.room_id).filter(Boolean)))],baseRoomId:classes.find(x=>x.id===classIds[0])?.room_id||"",baseRoomIds:[...new Set(classRoomLinks.filter(x=>classIds.includes(x.class_id)).map(x=>x.room_id).concat(classIds.map(cid=>classes.find(x=>x.id===cid)?.room_id).filter(Boolean)))]});
  const multi=classIds.length>1;$("teachingClass").disabled=false;$("teachingClassHint").textContent="Mehrere Klassen können gleichzeitig zugeordnet werden. Ältere Einträge ohne Klassenzuordnung werden zunächst für alle Klassen des Jahrgangs angezeigt.";
  $("teachingFormTitle").textContent="Unterricht Nr. "+g.teaching_number;$("teachingFormMode").textContent=multi?"Bestehender Mehrklassen-Eintrag":"Unterricht bearbeiten";$("saveTeachingButton").textContent="Änderungen speichern";renderTeaching();
 }
