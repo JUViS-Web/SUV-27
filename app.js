@@ -1089,7 +1089,7 @@ renderTeaching = function(){
 };
 
 function createTeachingDragPicker(items, selectedIds, label){
-  const root=document.createElement("div");root.className="teaching-dnd-picker";
+  const root=document.createElement("div");root.className="teaching-dnd-picker"+(label==="Lehrkräfte"?" teaching-teacher-picker":"");
   const chosen=new Set(selectedIds||[]);
   const selected=document.createElement("div");selected.className="teaching-dnd-selected";selected.setAttribute("aria-label",label+" – ausgewählt");
   const details=document.createElement("details");details.className="teaching-dnd-options";
