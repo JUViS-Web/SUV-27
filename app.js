@@ -1221,6 +1221,7 @@ function appendTeachingEntryRow(){
   const saveNow=()=>submitTeachingInline(status,controls);save.addEventListener("click",saveNow);
   [weekly,annual,subject,double,block].forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveNow();}}));
   subject.addEventListener("change",()=>{if(weekly.value&&classPicker.getSelectedIds().length)saveNow();});
+  [teacherPicker,classPicker,roomPicker,baseRoomPicker].forEach(p=>p.addEventListener("selectionchange",()=>{if(weekly.value&&subject.value&&classPicker.getSelectedIds().length)saveNow();}));
   tr.cells[12].append(status,save);
   body.append(tr);
 }
