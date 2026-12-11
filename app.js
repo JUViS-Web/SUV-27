@@ -1,3 +1,30 @@
+
+/* Markenlogo folgt ausschließlich dem in SUV 27 gesetzten App-Designmodus.
+   Die spätere Designauswahl setzt document.documentElement.dataset.theme auf "light" oder "dark". */
+function applySUV27BrandTheme() {
+  const root = document.documentElement;
+  const app = document.getElementById("application");
+  const theme = root.dataset.theme || app?.dataset.theme || document.body.dataset.theme || "light";
+  const dark = theme === "dark";
+  const logo = dark ? "assets/suv27-logo-dark.svg" : "assets/suv27-logo-light.svg";
+  document.querySelectorAll("[data-suv-logo]").forEach(image => {
+    if (!image.src.endsWith(logo)) image.src = logo;
+  });
+  const favicon = document.getElementById("suv27Favicon");
+  if (favicon) favicon.href = logo;
+}
+
+// Zentrale Schnittstelle für die künftig integrierte Auswahl unter "App-Aussehen".
+window.setSUV27Theme = theme => {
+  document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
+  applySUV27BrandTheme();
+};
+
+applySUV27BrandTheme();
+new MutationObserver(applySUV27BrandTheme).observe(document.documentElement, {
+  attributes: true, attributeFilter: ["data-theme"]
+});
+
 /* SUV 27 – Raumverwaltung. Die Datenbank ist dieselbe Instanz wie im Projekt SUV. */
 const db = window.supabase.createClient(
   window.SUV27_CONFIG.SUPABASE_URL,
