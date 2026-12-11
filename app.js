@@ -1166,6 +1166,7 @@ function makeInlineControls(tr, data){
   const classesPicker=createTeachingDragPicker(teachingClassItems(),data.classIds,"Klassen");
   const roomsPicker=createTeachingDragPicker(teachingRoomItems(),data.roomIds,"Fachräume");
   const baseRoomsPicker=createTeachingDragPicker(teachingRoomItems(),data.baseRoomIds,"Stammräume");
+  if(data.lockClass){classesPicker.style.pointerEvents="none";classesPicker.style.opacity=".65";classesPicker.title="Die Klasse des UV-Eintrags bleibt bestehen.";classesPicker.setAttribute("aria-disabled","true");}
   const status=document.createElement("span");status.className="teaching-inline-status";status.textContent="Enter = speichern";
   const save=document.createElement("button");save.type="button";save.className="teaching-inline-save";save.textContent="✓";save.title="Unterricht speichern";
   const controls={teachingId:data.teachingId,weekly,annual,subject,double,block,teachers:teachersPicker,classes:classesPicker,rooms:roomsPicker,baseRooms:baseRoomsPicker};
@@ -1195,6 +1196,17 @@ function decorateSelectedTeachingRow(){
         const roomIds=[...new Set(teachingGroupRooms.filter(x=>x.grade_course_group_id===selectedTeachingId).map(x=>x.room_id).concat(courseRows.map(x=>x.room_id).filter(Boolean)))];
         const baseRoomIds=[...new Set(classRoomLinks.filter(x=>classIds.includes(x.class_id)).map(x=>x.room_id).concat(classIds.map(cid=>classes.find(x=>x.id===cid)?.room_id).filter(Boolean)))];
         makeInlineControls(row,{teachingId:selectedTeachingId,weekly:group.weekly_periods,annual:group.annual_periods,subjectId:group.subject_id,double:group.double_lesson_pattern,block:group.block,teacherIds:[...new Set(courseRows.map(x=>x.teacher_id).filter(Boolean))],classIds,roomIds,baseRoomIds});
+      }
+    }
+  }else if(selectedDistributionId){
+    const row=[...body.querySelectorAll("tr")].find(item=>item.dataset.distributionId===selectedDistributionId);
+    if(row&&!row.dataset.inlineEditing){
+      row.dataset.inlineEditing="1";
+      const entry=distributionTeachingEntries.find(x=>x.id===selectedDistributionId);
+      if(entry){
+        const classRoomIds=classRoomLinks.filter(x=>x.class_id===entry.class_id).map(x=>x.room_id);
+        const baseRoomIds=[...new Set(classRoomIds.concat(classes.find(x=>x.id===entry.class_id)?.room_id||[]).filter(Boolean))];
+        makeInlineControls(row,{teachingId:"",weekly:entry.weekly_periods,annual:"",subjectId:entry.subject_id,double:"",block:"",teacherIds:(entry.class_subject_teachers||[]).map(x=>x.teacher_id).filter(Boolean),classIds:[entry.class_id],roomIds:[],baseRoomIds,lockClass:true});
       }
     }
   }
