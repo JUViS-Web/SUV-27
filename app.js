@@ -814,6 +814,19 @@ function updateSelectionActions(){
  const total=selectedTeachingIds.size+selectedDistributionIds.size;
  if(del){del.disabled=total===0;del.textContent=total?("Löschen ("+total+")"):"Löschen";}
 }
+function setAllVisibleTeachingSelection(checked){
+ const body=$("teachingTable");
+ [...body.querySelectorAll("input.teaching-select")].forEach(box=>{
+  const id=box.dataset.selectionId;
+  if(box.dataset.selectionType==="distribution"){
+   checked?selectedDistributionIds.add(id):selectedDistributionIds.delete(id);
+  }else if(box.dataset.selectionType==="teaching"){
+   const group=getParallelGroupForTeaching(id),ids=group?getParallelMembers(group.id).map(x=>x.id):[id];
+   ids.forEach(memberId=>checked?selectedTeachingIds.add(memberId):selectedTeachingIds.delete(memberId));
+  }
+ });
+ renderTeaching();
+}
 function renderTeaching(){
  const filter=$("teachingClassFilter").value,q=$("teachingSearch").value.trim().toLocaleLowerCase("de");
  const roots=teachingGroups.filter(g=>{
@@ -837,7 +850,7 @@ function renderTeaching(){
   const ts=(entry.class_subject_teachers||[]).map(x=>x.teacher?.short_code).filter(Boolean);
   const vals=["","–","1, "+ts.length,"–",entry.weekly_periods,"–",ts.join(", ")||"–",entry.subject?.short_code||entry.subject?.name||"–",entry.classes?.name||"–","–",entry.classes?.room?.name||"–","–","–"];
   const tr=document.createElement("tr");tr.className="distribution-teaching-row"+(entry.id===selectedDistributionId?" selected":"");
-  const selectCell=document.createElement("td");const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.checked=selectedDistributionIds.has(entry.id);checkbox.setAttribute("aria-label","Unterricht aus Unterrichtsverteilung auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleDistributionSelection(entry.id,checkbox.checked));selectCell.append(checkbox);tr.append(selectCell);
+  const selectCell=document.createElement("td");const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="distribution";checkbox.dataset.selectionId=entry.id;checkbox.checked=selectedDistributionIds.has(entry.id);checkbox.setAttribute("aria-label","Unterricht aus Unterrichtsverteilung auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleDistributionSelection(entry.id,checkbox.checked));selectCell.append(checkbox);tr.append(selectCell);
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===7&&entry.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=entry.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
   tr.title="Unterricht aus der Unterrichtsverteilung – anklicken und speichern, um ihn als regulären Unterricht mit Unterrichtsnummer zu übernehmen";
   tr.addEventListener("click",()=>selectDistributionTeaching(entry.id));body.append(tr);
@@ -852,7 +865,7 @@ function renderTeaching(){
    const vals=[index===0?root.teaching_number:"",index===0?links.length+", "+new Set(courses.map(x=>x.teacher_id).filter(Boolean)).size:"",index===0?Math.max(0,Number(root.weekly_periods||0)-planned):"",index===0?root.weekly_periods:"",index===0?(root.annual_periods??"–"):"",teacherNames,member.subject?.short_code||member.subject?.name||"–",ownLinks.map(x=>x.class?.name).filter(Boolean).join(", ")||"Nicht zugeordnet",[...new Set(ownCourses.map(x=>x.room?.name).filter(Boolean))].join(", ")||"–",[...new Set(ownLinks.map(x=>x.class?.room?.name).filter(Boolean))].join(", ")||"–",member.double_lesson_pattern||"–",member.block??"–"];
    const tr=document.createElement("tr");tr.className=(member.id===selectedTeachingId?"selected ":"")+(isCoupled?"coupled-teaching-row":"");
    const selectCell=document.createElement("td");
-   if(index===0){const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.checked=members.every(x=>selectedTeachingIds.has(x.id));checkbox.setAttribute("aria-label","Unterricht Nr. "+root.teaching_number+" auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleTeachingSelection(root.id,checkbox.checked));selectCell.append(checkbox);}
+   if(index===0){const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.dataset.selectionType="teaching";checkbox.dataset.selectionId=root.id;checkbox.checked=members.every(x=>selectedTeachingIds.has(x.id));checkbox.setAttribute("aria-label","Unterricht Nr. "+root.teaching_number+" auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleTeachingSelection(root.id,checkbox.checked));selectCell.append(checkbox);}
    tr.append(selectCell);
    vals.forEach((v,i)=>{const td=document.createElement("td");if(i===6&&member.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=member.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
    tr.title=isCoupled?"Teil der Kopplung "+root.teaching_number:"Unterricht auswählen und über Bearbeiten öffnen.";
@@ -862,6 +875,10 @@ function renderTeaching(){
  $("teachingCount").textContent=(teachingGroups.length+distributionRows.length)+" Einträge ("+distributionRows.length+" aus Unterrichtsverteilung) · "+($("teachingClassFilter").selectedOptions[0]?.textContent||"keine Klasse");
  $("editTeachingButton").disabled=!selectedTeachingId&&!selectedDistributionId;$("deleteTeachingButton").disabled=selectedTeachingIds.size+selectedDistributionIds.size===0;
  $("dissolveCouplingButton").disabled=!selectedTeachingId||!getParallelGroupForTeaching(selectedTeachingId);
+ const visibleChecks=[...body.querySelectorAll("input.teaching-select")];
+ const selectedVisible=visibleChecks.filter(x=>x.checked).length;
+ const selectAll=$("selectAllTeaching");
+ if(selectAll){selectAll.checked=visibleChecks.length>0&&selectedVisible===visibleChecks.length;selectAll.indeterminate=selectedVisible>0&&selectedVisible<visibleChecks.length;selectAll.disabled=visibleChecks.length===0;}
  updateSelectionActions();
 }
 function selectTeaching(id){
@@ -896,6 +913,7 @@ $("teachingSearch").addEventListener("input",renderTeaching);
 $("teachingClass").addEventListener("change",()=>{const ids=[...$("teachingClass").selectedOptions].map(x=>x.value);if(ids.length===1)setTeachingBaseRoom(ids[0]);});
 $("newTeachingButton").addEventListener("click",()=>resetTeachingForm());
 $("coupleTeachingButton").addEventListener("click",()=>createTeachingCoupling([...selectedTeachingIds]));
+$("selectAllTeaching").addEventListener("change",event=>setAllVisibleTeachingSelection(event.target.checked));
 updateSelectionActions();
 $("cancelTeachingButton").addEventListener("click",()=>resetTeachingForm());
 $("editTeachingButton").addEventListener("click",()=>{if(selectedDistributionId)selectDistributionTeaching(selectedDistributionId);else if(selectedTeachingId)selectTeaching(selectedTeachingId);});
