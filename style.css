@@ -27,3 +27,11 @@
 .brand-logo{display:block;flex:0 0 auto;width:72px;height:72px;object-fit:cover;overflow:hidden;border-radius:16px;}
 .app-header .brand-logo{width:42px;height:42px;border-radius:10px;}
 html[data-theme="dark"] .brand-logo{box-shadow:0 2px 10px #0005;}
+
+/* Neue Auswahl- und Kopplungsfunktion im Stil der Untis-Tabellenansicht */
+#teachingTable .teaching-select{width:17px;height:17px;accent-color:#6B82AE;cursor:pointer}
+#teachingTable td:first-child,#teachingTable th:first-child{width:38px;text-align:center;padding-left:8px;padding-right:8px}
+#teachingTable .coupled-teaching-row td{background:#edf3fa}
+#teachingTable .coupled-teaching-row+tr.coupled-teaching-row td{border-top:0}
+#teachingTable .coupled-teaching-row td:nth-child(2){font-weight:700}
+#coupleTeachingButton:not(:disabled){background:#D6DFFC;border-color:#9eafd1;color:#293d63;font-weight:650}
