@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link id="suv27Favicon" rel="icon" type="image/svg+xml" href="assets/suv27-logo-light.svg">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="config.js"></script>
   <script defer src="app.js?v=20261211-student-group-editor"></script>
 </head>
@@ -46,6 +47,7 @@
         <button class="ribbon-action" data-page="teachers"><span>♙</span>Lehrkräfte</button>
         <button class="ribbon-action" data-page="classes"><span>▧</span>Klassen</button>
         <button class="ribbon-action" data-page="unterricht"><span>▣</span>Unterricht</button>
+        <button class="ribbon-action" data-page="import"><span>⇧</span>Import</button>
       </div>
       <div class="ribbon-caption">Stammdaten</div>
       <div class="ribbon-group">
@@ -230,6 +232,24 @@
         </section>
       </section>
 
+      <section id="importPage" class="page" hidden>
+        <div class="import-intro">
+          <div><span class="eyebrow">DATENÜBERNAHME</span><h2>Unterricht aus Excel importieren</h2>
+          <p>Excel-Datei auswählen. SUV 27 erkennt die Spalten, ordnet Stammdaten zu und zeigt vor dem Speichern eine vollständige Vorschau.</p></div>
+        </div>
+        <div class="import-panel">
+          <div class="import-file-row">
+            <div class="import-file-control"><label for="teachingImportFile">Excel-Datei (.xlsx oder .xls)</label><input id="teachingImportFile" type="file" accept=".xlsx,.xls"></div>
+            <div class="import-year-control"><label for="teachingImportYear">Schuljahr für den Import</label><select id="teachingImportYear"><option value="">Schuljahr auswählen …</option></select></div>
+          </div>
+          <p id="teachingImportMessage" class="message" aria-live="polite">Bitte eine Excel-Datei auswählen.</p>
+        </div>
+        <section id="teachingImportPreview" class="import-preview" hidden>
+          <div class="import-summary" id="teachingImportSummary"></div>
+          <div class="import-groups" id="teachingImportGroups"></div>
+          <div class="form-actions import-actions"><span id="teachingImportResult" class="message" aria-live="polite"></span><button type="button" id="cancelTeachingImportButton">Vorschau verwerfen</button><button type="button" id="runTeachingImportButton" class="primary" disabled>Unterricht importieren</button></div>
+        </section>
+      </section>
       <section id="placeholderPage" class="placeholder" hidden><h2 id="placeholderTitle"></h2><p>Dieser Bereich wird in den nächsten Ausbaustufen ergänzt.</p></section>
     </main>
     <footer> SUV 27 · Stundenplanung <span id="connectionState">Verbindung wird geprüft …</span></footer>
