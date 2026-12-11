@@ -732,7 +732,7 @@ $("deleteTeacherButton").addEventListener("click",async()=>{
 });
 
 
-let teachingGroups=[], teachingClasses=[], teachingCourses=[], teachingSlots=[], distributionTeachingEntries=[], distributionGroupLinks=[], selectedTeachingId=null, selectedDistributionId=null;
+let teachingGroups=[], teachingClasses=[], teachingCourses=[], teachingSlots=[], distributionTeachingEntries=[], distributionGroupLinks=[], selectedTeachingId=null, selectedDistributionId=null, selectedTeachingIds=new Set(), selectedDistributionIds=new Set();
 let parallelGroups=[], parallelMembers=[];
 function setTeachingMessage(message,isError=false){$("teachingMessage").textContent=message;$("teachingMessage").style.color=isError?"#a12626":"#4e5e79";}
 function teachingClassLabel(c){return c.name+(c.grade_level?.name?" · Jg. "+c.grade_level.name:"");}
@@ -802,12 +802,17 @@ async function createTeachingCoupling(ids){
 function toggleTeachingSelection(id,checked){
  const group=getParallelGroupForTeaching(id),ids=group?getParallelMembers(group.id).map(x=>x.id):[id];
  ids.forEach(memberId=>checked?selectedTeachingIds.add(memberId):selectedTeachingIds.delete(memberId));
- updateCouplingButton();renderTeaching();
+ updateSelectionActions();renderTeaching();
 }
-function updateCouplingButton(){
- const button=$("coupleTeachingButton");if(!button)return;
- button.disabled=selectedTeachingIds.size<2;
- button.textContent=selectedTeachingIds.size?("Koppeln ("+selectedTeachingIds.size+")"):"Koppeln";
+function toggleDistributionSelection(id,checked){
+ checked?selectedDistributionIds.add(id):selectedDistributionIds.delete(id);
+ updateSelectionActions();renderTeaching();
+}
+function updateSelectionActions(){
+ const couple=$("coupleTeachingButton"),del=$("deleteTeachingButton");
+ if(couple){couple.disabled=selectedTeachingIds.size<2;couple.textContent=selectedTeachingIds.size?("Koppeln ("+selectedTeachingIds.size+")"):"Koppeln";}
+ const total=selectedTeachingIds.size+selectedDistributionIds.size;
+ if(del){del.disabled=total===0;del.textContent=total?("Löschen ("+total+")"):"Löschen";}
 }
 function renderTeaching(){
  const filter=$("teachingClassFilter").value,q=$("teachingSearch").value.trim().toLocaleLowerCase("de");
@@ -832,6 +837,7 @@ function renderTeaching(){
   const ts=(entry.class_subject_teachers||[]).map(x=>x.teacher?.short_code).filter(Boolean);
   const vals=["","–","1, "+ts.length,"–",entry.weekly_periods,"–",ts.join(", ")||"–",entry.subject?.short_code||entry.subject?.name||"–",entry.classes?.name||"–","–",entry.classes?.room?.name||"–","–","–"];
   const tr=document.createElement("tr");tr.className="distribution-teaching-row"+(entry.id===selectedDistributionId?" selected":"");
+  const selectCell=document.createElement("td");const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="teaching-select";checkbox.checked=selectedDistributionIds.has(entry.id);checkbox.setAttribute("aria-label","Unterricht aus Unterrichtsverteilung auswählen");checkbox.addEventListener("click",event=>event.stopPropagation());checkbox.addEventListener("change",()=>toggleDistributionSelection(entry.id,checkbox.checked));selectCell.append(checkbox);tr.append(selectCell);
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===7&&entry.subject?.color){const chip=document.createElement("span");chip.className="subject-chip";chip.textContent=v;chip.style.backgroundColor=entry.subject.color;td.append(chip);}else td.textContent=String(v);tr.append(td);});
   tr.title="Unterricht aus der Unterrichtsverteilung – anklicken und speichern, um ihn als regulären Unterricht mit Unterrichtsnummer zu übernehmen";
   tr.addEventListener("click",()=>selectDistributionTeaching(entry.id));body.append(tr);
@@ -854,9 +860,9 @@ function renderTeaching(){
   });
  });
  $("teachingCount").textContent=(teachingGroups.length+distributionRows.length)+" Einträge ("+distributionRows.length+" aus Unterrichtsverteilung) · "+($("teachingClassFilter").selectedOptions[0]?.textContent||"keine Klasse");
- $("editTeachingButton").disabled=!selectedTeachingId&&!selectedDistributionId;$("deleteTeachingButton").disabled=!selectedTeachingId;
+ $("editTeachingButton").disabled=!selectedTeachingId&&!selectedDistributionId;$("deleteTeachingButton").disabled=selectedTeachingIds.size+selectedDistributionIds.size===0;
  $("dissolveCouplingButton").disabled=!selectedTeachingId||!getParallelGroupForTeaching(selectedTeachingId);
- updateCouplingButton();
+ updateSelectionActions();
 }
 function selectTeaching(id){
  selectedDistributionId=null;selectedTeachingId=id;const g=teachingGroups.find(x=>x.id===id);if(!g)return;
@@ -881,15 +887,16 @@ function selectDistributionTeaching(id){
  renderTeaching();
 }
 function resetTeachingForm(clear=true){
- selectedDistributionId=null;selectedTeachingIds.clear();$("teachingForm").reset();$("teachingId").value="";$("teachingNumber").value="Wird automatisch vergeben";$("teachingFormTitle").textContent="Neuer Unterricht";$("teachingFormMode").textContent="Neuer Unterrichtseintrag";$("saveTeachingButton").textContent="Unterricht speichern";$("teachingClass").disabled=false;$("teachingClassHint").textContent="Ein neuer Eintrag wird zunächst einer Klasse zugeordnet.";
+ selectedDistributionId=null;selectedTeachingIds.clear();selectedDistributionIds.clear();$("teachingForm").reset();$("teachingId").value="";$("teachingNumber").value="Wird automatisch vergeben";$("teachingFormTitle").textContent="Neuer Unterricht";$("teachingFormMode").textContent="Neuer Unterrichtseintrag";$("saveTeachingButton").textContent="Unterricht speichern";$("teachingClass").disabled=false;$("teachingClassHint").textContent="Ein neuer Eintrag wird zunächst einer Klasse zugeordnet.";
  if(clear)selectedTeachingId=null;const f=$("teachingClassFilter").value,defaultId=f&&f!=="__unassigned__"?f:"";
  updateTeachingFormOptions({classIds:defaultId?[defaultId]:[]});setTeachingBaseRoom(defaultId);if(clear)renderTeaching();setTeachingMessage("");
 }
-$("teachingClassFilter").addEventListener("change",()=>{selectedTeachingId=null;selectedTeachingIds.clear();renderTeaching();resetTeachingForm();});
+$("teachingClassFilter").addEventListener("change",()=>{selectedTeachingId=null;selectedTeachingIds.clear();selectedDistributionIds.clear();renderTeaching();resetTeachingForm();});
 $("teachingSearch").addEventListener("input",renderTeaching);
 $("teachingClass").addEventListener("change",()=>{const ids=[...$("teachingClass").selectedOptions].map(x=>x.value);if(ids.length===1)setTeachingBaseRoom(ids[0]);});
 $("newTeachingButton").addEventListener("click",()=>resetTeachingForm());
 $("coupleTeachingButton").addEventListener("click",()=>createTeachingCoupling([...selectedTeachingIds]));
+updateSelectionActions();
 $("cancelTeachingButton").addEventListener("click",()=>resetTeachingForm());
 $("editTeachingButton").addEventListener("click",()=>{if(selectedDistributionId)selectDistributionTeaching(selectedDistributionId);else if(selectedTeachingId)selectTeaching(selectedTeachingId);});
 $("teachingForm").addEventListener("submit",async event=>{
@@ -998,9 +1005,22 @@ $("teachingForm").addEventListener("submit",async event=>{
  $("saveTeachingButton").disabled=false;selectedTeachingId=groupId;await loadTeaching();selectTeaching(groupId);setTeachingMessage(id?"Unterricht aktualisiert.":"Unterricht gespeichert. Unterrichtsnummer "+saved.data.teaching_number+" wurde vergeben.");
 });
 $("deleteTeachingButton").addEventListener("click",async()=>{
- if(!selectedTeachingId)return;const g=teachingGroups.find(x=>x.id===selectedTeachingId);if(!confirm("Unterricht Nr. "+g?.teaching_number+" wirklich löschen? Bereits zugeordnete Stundenplaneinträge können das Löschen verhindern."))return;
- const {error}=await db.from("grade_course_groups").delete().eq("id",selectedTeachingId);if(error)return setTeachingMessage("Löschen fehlgeschlagen: "+error.message,true);
- selectedTeachingId=null;selectedTeachingIds.clear();resetTeachingForm();await loadTeaching();setTeachingMessage("Unterricht gelöscht.");
+ const groupIds=[...selectedTeachingIds],distributionIds=[...selectedDistributionIds];
+ if(!groupIds.length&&!distributionIds.length)return;
+ const total=groupIds.length+distributionIds.length;
+ if(!confirm(total+" ausgewählte Unterrichtseinträge wirklich löschen? Zugeordnete Stundenplaneinträge können das Löschen verhindern."))return;
+ $("deleteTeachingButton").disabled=true;
+ if(distributionIds.length){
+  const removed=await db.from("class_subjects").delete().in("id",distributionIds);
+  if(removed.error){updateSelectionActions();return setTeachingMessage("Löschen der Unterrichtsverteilung fehlgeschlagen: "+removed.error.message,true);}
+  distributionIds.forEach(id=>selectedDistributionIds.delete(id));
+ }
+ if(groupIds.length){
+  const removed=await db.from("grade_course_groups").delete().in("id",groupIds);
+  if(removed.error){updateSelectionActions();await loadTeaching();return setTeachingMessage("Die UV-Einträge wurden gelöscht, aber Kursunterrichte konnten nicht vollständig gelöscht werden: "+removed.error.message,true);}
+ }
+ selectedTeachingId=null;selectedDistributionId=null;selectedTeachingIds.clear();selectedDistributionIds.clear();
+ resetTeachingForm();await loadTeaching();setTeachingMessage(total+" Unterrichtseinträge gelöscht.");
 });
 async function dissolveTeachingCoupling(){
  if(!selectedTeachingId)return;
