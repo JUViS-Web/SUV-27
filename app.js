@@ -945,6 +945,15 @@ $("teachingForm").addEventListener("submit",async event=>{
   if(targetGroup){const upd=await db.from("grade_course_groups").update({weekly_periods}).eq("id",targetGroup.id);if(upd.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht konnte nicht aktualisiert werden: "+upd.error.message,true);}}
   else {const made=await db.from("grade_course_groups").insert({school_year_id:sourceClass.school_year_id,grade_level_id:sourceClass.grade_level_id,subject_id,weekly_periods,course_count:Math.max(1,teacherIds.length)}).select("id,teaching_number").single();if(made.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterrichtsnummer konnte nicht vergeben werden: "+made.error.message,true);}targetGroup=made.data;}
   const groupId=targetGroup.id;
+  const selectedRoomIds=[...$("teachingRoomMulti").selectedOptions].map(x=>x.value),selectedBaseRoomIds=[...$("teachingBaseRoomMulti").selectedOptions].map(x=>x.value);
+  const oldTeachingRooms=await db.from("grade_course_group_rooms").delete().eq("grade_course_group_id",groupId);
+  if(oldTeachingRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Fachraumzuordnungen konnten nicht gespeichert werden: "+oldTeachingRooms.error.message,true);}
+  if(selectedRoomIds.length){const roomLinks=await db.from("grade_course_group_rooms").insert(selectedRoomIds.map(room_id=>({grade_course_group_id:groupId,room_id})));if(roomLinks.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Fachräume konnten nicht gespeichert werden: "+roomLinks.error.message,true);}}
+  const removedClassRooms=await db.from("class_rooms").delete().eq("class_id",sourceEntry.class_id);
+  if(removedClassRooms.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammraumzuordnungen konnten nicht aktualisiert werden: "+removedClassRooms.error.message,true);}
+  if(selectedBaseRoomIds.length){const baseLinks=await db.from("class_rooms").insert(selectedBaseRoomIds.map(room_id=>({class_id:sourceEntry.class_id,room_id})));if(baseLinks.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Stammräume konnten nicht gespeichert werden: "+baseLinks.error.message,true);}}
+  const primaryBase=await db.from("classes").update({room_id:selectedBaseRoomIds[0]||null}).eq("id",sourceEntry.class_id);
+  if(primaryBase.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Hauptstammraum konnte nicht gespeichert werden: "+primaryBase.error.message,true);}
   const mapping=await db.from("grade_course_group_class_subjects").insert({grade_course_group_id:groupId,class_subject_id:selectedDistributionId});
   if(mapping.error&&mapping.error.code!=="23505"){$("saveTeachingButton").disabled=false;return setTeachingMessage("UV-Verknüpfung fehlgeschlagen: "+mapping.error.message,true);}
   const exists=await db.from("grade_course_group_classes").select("id").eq("grade_course_group_id",groupId).eq("class_id",sourceEntry.class_id).maybeSingle();
