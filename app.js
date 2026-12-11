@@ -1428,6 +1428,7 @@ async function executeTeachingImport() {
   }
   const button=$("runTeachingImportButton");button.disabled=true;button.textContent="Import läuft …";
   let created=0, updated=0, linkedClasses=0, linkedTeachers=0;
+  const importedGroups = new Map();
   try {
     for (const row of teachingImportRows) {
       // Eine Excel-Zeile darf Klassen aus mehreren Jahrgängen enthalten.
@@ -1438,7 +1439,8 @@ async function executeTeachingImport() {
         gradeBuckets.get(cls.grade_level_id).push(cls);
       });
       for (const [gradeId, gradeClasses] of gradeBuckets) {
-        const existing = teachingGroups.find(group =>
+        const importKey=[yearId,gradeId,row.subject.id,row.studentGroup].join("|");
+        const existing = importedGroups.get(importKey) || teachingGroups.find(group =>
           group.school_year_id===yearId && group.grade_level_id===gradeId &&
           group.subject_id===row.subject.id && String(group.student_group||"")===row.studentGroup
         );
@@ -1458,6 +1460,7 @@ async function executeTeachingImport() {
           if(result.error)throw new Error("Unterrichtsgruppe konnte nicht angelegt werden: "+result.error.message);
           group=result.data;created++;
         }
+        importedGroups.set(importKey,group);
         const classLinks=await db.from("grade_course_group_classes").select("id,class_id").eq("grade_course_group_id",group.id);
         if(classLinks.error)throw new Error(classLinks.error.message);
         const knownClassIds=new Set((classLinks.data||[]).map(x=>x.class_id));
@@ -1529,6 +1532,7 @@ function showPage(page,button){
   $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers; $("classesPage").hidden=!isClasses; $("unterrichtPage").hidden=!isTeaching; $("importPage").hidden=!isImport;
   $("placeholderPage").hidden=isRooms||isSubjects||isTeachers||isClasses||isTeaching||isImport;
   $("placeholderTitle").textContent=button.textContent.trim(); $("pageTitle").textContent=button.textContent.trim();
+  const breadcrumb=$(".breadcrumb"); if(breadcrumb)breadcrumb.textContent=isImport?"SUV 27 / Eingabe / Import":"SUV 27 / Stammdaten";
   if(isSubjects)renderSubjects();
   if(isTeachers)renderTeachers();
   if(isClasses)renderClasses();
