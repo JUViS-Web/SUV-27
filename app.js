@@ -47,19 +47,25 @@ function safeText(value) {
 }
 
 async function startApp() {
-  const { data: { session } } = await db.auth.getSession();
+  const { data: { session }, error: sessionError } = await db.auth.getSession();
+  if (sessionError) return showLogin("Sitzung konnte nicht geprüft werden: " + sessionError.message);
   if (!session) return showLogin();
 
-  const { data: profile, error } = await db.from("profiles")
-    .select("role").eq("id", session.user.id).single();
-  if (error || !profile) {
-    await db.auth.signOut();
-    return showLogin("Benutzerprofil konnte nicht geladen werden.");
+  // Ein fehlendes oder nicht lesbares Profil ist kein fehlgeschlagener Login.
+  // Die Auth-Sitzung bleibt erhalten, damit der eigentliche Fehler sichtbar bleibt.
+  const { data: profile, error: profileError } = await db.from("profiles")
+    .select("role").eq("id", session.user.id).maybeSingle();
+
+  if (profileError) {
+    return showLogin("Anmeldung erfolgreich, aber das Benutzerprofil ist nicht lesbar: " + profileError.message);
+  }
+  if (!profile) {
+    return showLogin("Anmeldung erfolgreich. Für dieses Konto fehlt noch ein SUV-Profil. Bitte die Administration kontaktieren.");
   }
   if (!["administrator", "planner"].includes(profile.role)) {
-    await db.auth.signOut();
-    return showLogin("Für SUV 27 ist eine Administrator- oder Planerrolle erforderlich.");
+    return showLogin("Anmeldung erfolgreich, aber diesem Konto fehlt die erforderliche Administrator- oder Planerrolle.");
   }
+
   currentProfile = profile;
   $("currentUser").textContent = session.user.email || profile.role;
   $("loginScreen").hidden = true;
