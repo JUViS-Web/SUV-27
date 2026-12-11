@@ -1332,8 +1332,10 @@ function renderTeachingImportPreview() {
     });
     table.append(tbody);wrap.append(table);details.append(wrap);groups.append(details);
   });
-  $("runTeachingImportButton").disabled = !teachingImportRows.length || invalid.length > 0 || !$("teachingImportYear").value;
-  $("teachingImportResult").textContent = invalid.length ? "Bitte zuerst alle markierten Zuordnungsfehler beheben. Der Import ist noch gesperrt." : "Vorschau geprüft. Der Import kann gestartet werden.";
+  const selectedYearId=$("teachingImportYear").value;
+  const yearMismatch=!!selectedYearId&&teachingImportRows.some(row=>row.classes.some(cls=>cls.school_year_id!==selectedYearId));
+  $("runTeachingImportButton").disabled = !teachingImportRows.length || invalid.length > 0 || !selectedYearId || yearMismatch;
+  $("teachingImportResult").textContent = invalid.length ? "Bitte zuerst alle markierten Zuordnungsfehler beheben. Der Import ist noch gesperrt." : yearMismatch ? "Mindestens eine Klasse gehört nicht zum ausgewählten Schuljahr. Bitte Klassen- und Schuljahreszuordnung prüfen." : "Vorschau geprüft. Der Import kann gestartet werden.";
 }
 async function readTeachingImportFile(file) {
   if (!window.XLSX) return setTeachingImportMessage("Die Excel-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.", true);
