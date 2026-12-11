@@ -1054,6 +1054,78 @@ async function dissolveTeachingCoupling(){
  setTeachingMessage("Kopplung aufgelöst. Die Unterrichte sind wieder einzeln verfügbar.");
 }
 $("dissolveCouplingButton").addEventListener("click",dissolveTeachingCoupling);
+
+/* Tabellenbasierte Unterrichtseingabe: Die Detailmaske bleibt nur als technischer
+   Speicheradapter vorhanden und wird nicht mehr angezeigt. */
+const _renderTeachingTable = renderTeaching;
+renderTeaching = function(){
+  _renderTeachingTable();
+  appendTeachingEntryRow();
+};
+function appendTeachingEntryRow(){
+  const body=$("teachingTable");
+  if(!body || body.querySelector(".teaching-new-row")) return;
+  const tr=document.createElement("tr");
+  tr.className="teaching-new-row";
+  tr.style.background="var(--surface-alt, #f4f6fa)";
+  const addCell=(node)=>{const td=document.createElement("td");td.append(node);tr.append(td);return td;};
+  const makeInput=(type="text",placeholder="")=>{const el=document.createElement("input");el.type=type;el.placeholder=placeholder;el.className="teaching-cell-input";el.style.width="100%";el.style.minWidth="65px";el.style.boxSizing="border-box";return el;};
+  const makeSelect=(items,multiple=false,placeholder="Auswählen …")=>{
+    const el=document.createElement("select");el.multiple=multiple;
+    el.style.width="100%";el.style.minWidth=multiple?"120px":"95px";el.style.maxWidth="190px";
+    if(!multiple)el.add(new Option(placeholder,""));
+    items.forEach(item=>el.add(new Option(item.label,item.id)));
+    if(multiple)el.size=3;
+    return el;
+  };
+  const blank=document.createElement("span");blank.textContent="＋";blank.title="Neue Unterrichtszeile";addCell(blank);
+  const number=document.createElement("span");number.textContent="Neu";addCell(number);
+  const klle=document.createElement("span");klle.textContent="–";addCell(klle);
+  const nvpl=document.createElement("span");nvpl.textContent="–";addCell(nvpl);
+  const weekly=makeInput("number","WST");weekly.min="1";weekly.max="40";weekly.step="1";addCell(weekly);
+  const annual=makeInput("number","JST");annual.min="0";annual.max="1200";addCell(annual);
+  const teacherOptions=teachers.filter(x=>x.is_active!==false).map(x=>({id:x.id,label:x.short_code+" – "+x.first_name+" "+x.last_name}));
+  const teacherSelect=makeSelect(teacherOptions,true);addCell(teacherSelect);
+  const subjectOptions=subjects.filter(x=>x.is_active!==false).map(x=>({id:x.id,label:x.short_code||x.name}));
+  const subjectSelect=makeSelect(subjectOptions,false,"Fach …");addCell(subjectSelect);
+  const classOptions=[...classes].sort((a,b)=>(a.grade_level?.sort_order??99)-(b.grade_level?.sort_order??99)||a.name.localeCompare(b.name,"de")).map(x=>({id:x.id,label:teachingClassLabel(x)}));
+  const classSelect=makeSelect(classOptions,true);addCell(classSelect);
+  const roomOptions=rooms.filter(x=>x.is_active!==false).map(x=>({id:x.id,label:x.name}));
+  const roomSelect=makeSelect(roomOptions,false,"Fachraum …");addCell(roomSelect);
+  const baseRoomSelect=makeSelect(roomOptions,false,"Stammraum …");addCell(baseRoomSelect);
+  const doubleInput=makeInput("text","z. B. 2 zu 1");doubleInput.maxLength=30;addCell(doubleInput);
+  const blockInput=makeInput("number","Block");blockInput.min="1";blockInput.max="40";addCell(blockInput);
+  const status=document.createElement("span");status.className="muted";status.textContent="Enter = speichern";status.style.whiteSpace="nowrap";addCell(status);
+  const save=async()=>{
+    if(tr.dataset.saving==="1")return;
+    if(!weekly.value||!subjectSelect.value||!classSelect.selectedOptions.length){
+      status.textContent="WST, Fach und Klasse erforderlich";status.style.color="#a12626";return;
+    }
+    tr.dataset.saving="1";status.textContent="Speichert …";status.style.color="";
+    $("teachingId").value="";
+    $("teachingWeekly").value=weekly.value;
+    $("teachingAnnual").value=annual.value;
+    $("teachingSubject").value=subjectSelect.value;
+    $("teachingDouble").value=doubleInput.value;
+    $("teachingBlock").value=blockInput.value;
+    [...$("teachingTeachers").options].forEach(o=>o.selected=[...teacherSelect.selectedOptions].some(x=>x.value===o.value));
+    [...$("teachingClass").options].forEach(o=>o.selected=[...classSelect.selectedOptions].some(x=>x.value===o.value));
+    $("teachingRoom").value=roomSelect.value;
+    $("teachingBaseRoom").value=baseRoomSelect.value;
+    $("teachingClass").disabled=false;
+    try{
+      await $("teachingForm").requestSubmit();
+      status.textContent=""; 
+    }catch(error){status.textContent="Fehler beim Speichern";status.style.color="#a12626";}
+    tr.dataset.saving="0";
+  };
+  [weekly,annual,teacherSelect,subjectSelect,classSelect,roomSelect,baseRoomSelect,doubleInput,blockInput].forEach(el=>{
+    el.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();save();}});
+  });
+  const saveButton=document.createElement("button");saveButton.type="button";saveButton.textContent="＋";saveButton.title="Unterricht speichern";saveButton.addEventListener("click",save);addCell(saveButton);
+  body.append(tr);
+}
+
 function showPage(page,button){
   document.querySelectorAll(".ribbon-action[data-page]").forEach(item=>item.classList.toggle("active",item===button));
   const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers", isClasses=page==="classes", isTeaching=page==="unterricht";
