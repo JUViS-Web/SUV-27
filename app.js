@@ -811,6 +811,7 @@ function renderTeaching(){
  });
  $("teachingCount").textContent=(rows.length+distributionRows.length)+" Einträge ("+distributionRows.length+" aus Unterrichtsverteilung) · "+($("teachingClassFilter").selectedOptions[0]?.textContent||"keine Klasse");
  $("editTeachingButton").disabled=!selectedTeachingId;$("deleteTeachingButton").disabled=!selectedTeachingId;
+ $("dissolveCouplingButton").disabled=!selectedTeachingId||!getParallelGroupForTeaching(selectedTeachingId);
 }
 
 function selectTeaching(id){
@@ -873,6 +874,20 @@ $("deleteTeachingButton").addEventListener("click",async()=>{
  const {error}=await db.from("grade_course_groups").delete().eq("id",selectedTeachingId);if(error)return setTeachingMessage("Löschen fehlgeschlagen: "+error.message,true);
  selectedTeachingId=null;resetTeachingForm();await loadTeaching();setTeachingMessage("Unterricht gelöscht.");
 });
+async function dissolveTeachingCoupling(){
+ if(!selectedTeachingId)return;
+ const m=parallelMembers.find(x=>x.grade_course_group_id===selectedTeachingId);
+ const group=m?parallelGroups.find(x=>x.id===m.parallel_group_id):null;
+ if(!group)return;
+ const members=parallelMembers.filter(x=>x.parallel_group_id===group.id).map(x=>teachingGroups.find(g=>g.id===x.grade_course_group_id)).filter(Boolean);
+ if(!confirm("Kopplung "+group.name+" mit "+members.length+" Unterrichten auflösen? Die Unterrichtsdaten bleiben erhalten."))return;
+ const {error}=await db.from("timetable_parallel_groups").delete().eq("id",group.id);
+ if(error)return setTeachingMessage("Kopplung konnte nicht aufgelöst werden: "+error.message,true);
+ selectedTeachingId=members.sort((a,b)=>a.teaching_number-b.teaching_number)[0]?.id||null;
+ await loadTeaching();if(selectedTeachingId)selectTeaching(selectedTeachingId);
+ setTeachingMessage("Kopplung aufgelöst. Die Unterrichte sind wieder einzeln verfügbar.");
+}
+$("dissolveCouplingButton").addEventListener("click",dissolveTeachingCoupling);
 function showPage(page,button){
   document.querySelectorAll(".ribbon-action[data-page]").forEach(item=>item.classList.toggle("active",item===button));
   const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers", isClasses=page==="classes", isTeaching=page==="unterricht";
