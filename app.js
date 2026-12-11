@@ -1175,7 +1175,7 @@ function makeInlineControls(tr, data){
   [teachersPicker,classesPicker,roomsPicker,baseRoomsPicker].forEach(p=>p.addEventListener("selectionchange",()=>{if(data.teachingId)saveNow();}));
   const setCell=(index,node)=>{if(cells[index]){cells[index].replaceChildren(node);cells[index].classList.add("teaching-edit-cell");}};
   setCell(4,weekly);setCell(5,annual);setCell(6,teachersPicker);setCell(7,subject);setCell(8,classesPicker);setCell(9,roomsPicker);setCell(10,baseRoomsPicker);setCell(11,double);
-  const blockWrap=document.createElement("div");blockWrap.className="teaching-inline-block";blockWrap.append(block,status,save);setCell(13,blockWrap);
+  const blockWrap=document.createElement("div");blockWrap.className="teaching-inline-block";blockWrap.append(block,status,save);setCell(12,blockWrap);
   window.__teachingInlineStatus=status;
   return controls;
 }
@@ -1183,7 +1183,7 @@ function makeInlineControls(tr, data){
 function decorateSelectedTeachingRow(){
   const body=$("teachingTable");if(!body)return;
   if(selectedTeachingId){
-    const row=body.querySelector('tr[data-teaching-id="'+CSS.escape(selectedTeachingId)+'"]');
+    const row=[...body.querySelectorAll("tr")].find(item=>item.dataset.teachingId===selectedTeachingId);
     if(row&&!row.dataset.inlineEditing){
       row.dataset.inlineEditing="1";
       const group=teachingGroups.find(x=>x.id===selectedTeachingId);
