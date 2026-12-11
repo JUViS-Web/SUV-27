@@ -1275,7 +1275,7 @@ function updateTeachingImportYears(preferredName = "") {
   const current = preferredName || select.value;
   select.replaceChildren(new Option("Schuljahr auswählen …", ""));
   schoolYears.forEach(year => select.add(new Option(year.name + (year.is_active ? " (aktiv)" : ""), year.id)));
-  const preferred = schoolYears.find(y => normalizeImportValue(y.name) === normalizeImportValue(current));
+  const preferred = schoolYears.find(y => normalizeImportValue(y.name) === normalizeImportValue(current) || (parseImportSchoolYear(y.name) && parseImportSchoolYear(y.name) === parseImportSchoolYear(current)));
   if (preferred) select.value = preferred.id;
   else if (!current) select.value = schoolYears.find(y => y.is_active)?.id || "";
 }
@@ -1408,9 +1408,7 @@ async function readTeachingImportFile(file) {
         if(item){if(!row.baseRooms.some(x=>x.id===item.id))row.baseRooms.push(item);}
         else row.errors.push("Stammraum nicht gefunden: " + name);
       });
-      const grades = new Set(row.classes.map(x=>x.grade_level_id));
       const years = new Set(row.classes.map(x=>x.school_year_id));
-      if (grades.size > 1) row.errors.push("Klassen liegen in mehreren Jahrgängen; jahrgangsübergreifende Zeile muss getrennt werden");
       if (years.size > 1) row.errors.push("Klassen liegen in mehreren Schuljahren");
       parsedRows.push(row);
     }
@@ -1425,63 +1423,74 @@ async function readTeachingImportFile(file) {
 async function executeTeachingImport() {
   const yearId = $("teachingImportYear").value;
   if (!yearId || !teachingImportRows.length || teachingImportRows.some(row=>row.errors.length)) return;
-  const year = schoolYears.find(item=>item.id===yearId);
-  if (!year) return setTeachingImportMessage("Das ausgewählte Schuljahr wurde nicht gefunden.",true);
+  if (teachingImportRows.some(row=>row.classes.some(cls=>cls.school_year_id!==yearId))) {
+    return setTeachingImportMessage("Mindestens eine Klasse gehört nicht zum ausgewählten Schuljahr. Bitte Schuljahr prüfen.",true);
+  }
   const button=$("runTeachingImportButton");button.disabled=true;button.textContent="Import läuft …";
   let created=0, updated=0, linkedClasses=0, linkedTeachers=0;
   try {
     for (const row of teachingImportRows) {
-      const gradeId=row.classes[0]?.grade_level_id;
-      const existing = teachingGroups.find(group =>
-        group.school_year_id===yearId && group.grade_level_id===gradeId &&
-        group.subject_id===row.subject.id && String(group.student_group||"")===row.studentGroup
-      );
-      const payload={
-        school_year_id:yearId,grade_level_id:gradeId,subject_id:row.subject.id,
-        student_group:row.studentGroup||null,weekly_periods:row.weekly,
-        annual_periods:row.annual,double_lesson_pattern:row.double||null,
-        block:row.block,course_count:Math.max(1,row.teachers.length)
-      };
-      let group;
-      if(existing){
-        const result=await db.from("grade_course_groups").update(payload).eq("id",existing.id).select("id,teaching_number").single();
-        if(result.error)throw new Error("Unterrichtsgruppe konnte nicht aktualisiert werden: "+result.error.message);
-        group=result.data;updated++;
-      }else{
-        const result=await db.from("grade_course_groups").insert(payload).select("id,teaching_number").single();
-        if(result.error)throw new Error("Unterrichtsgruppe konnte nicht angelegt werden: "+result.error.message);
-        group=result.data;created++;
-      }
-      const classLinks=await db.from("grade_course_group_classes").select("id,class_id").eq("grade_course_group_id",group.id);
-      if(classLinks.error)throw new Error(classLinks.error.message);
-      const knownClassIds=new Set((classLinks.data||[]).map(x=>x.class_id));
-      const newClassIds=row.classes.map(x=>x.id).filter(id=>!knownClassIds.has(id));
-      if(newClassIds.length){
-        const result=await db.from("grade_course_group_classes").insert(newClassIds.map(class_id=>({grade_course_group_id:group.id,class_id})));
-        if(result.error)throw new Error("Klassenzuordnung fehlgeschlagen: "+result.error.message);
-        linkedClasses+=newClassIds.length;
-      }
-      const oldCourses=await db.from("grade_courses").select("id,course_number,teacher_id").eq("grade_course_group_id",group.id).order("course_number");
-      if(oldCourses.error)throw new Error(oldCourses.error.message);
-      const currentCourses=oldCourses.data||[];
-      const missingTeachers=row.teachers.filter(t=>!currentCourses.some(c=>c.teacher_id===t.id));
-      for(const teacher of missingTeachers){
-        const number=currentCourses.reduce((max,c)=>Math.max(max,c.course_number||0),0)+1;
-        const result=await db.from("grade_courses").insert({
-          grade_course_group_id:group.id,course_number:number,
-          course_name:(row.subject.name||"Unterricht")+" "+number,teacher_id:teacher.id,
-          room_id:row.rooms[0]?.id||null
-        });
-        if(result.error)throw new Error("Lehrkraftzuordnung fehlgeschlagen: "+result.error.message);
-        currentCourses.push({course_number:number,teacher_id:teacher.id});linkedTeachers++;
-      }
-      const oldGroupRooms=await db.from("grade_course_group_rooms").select("room_id").eq("grade_course_group_id",group.id);
-      if(oldGroupRooms.error)throw new Error(oldGroupRooms.error.message);
-      const knownRoomIds=new Set((oldGroupRooms.data||[]).map(x=>x.room_id));
-      const newRoomIds=row.rooms.map(x=>x.id).filter(id=>!knownRoomIds.has(id));
-      if(newRoomIds.length){
-        const result=await db.from("grade_course_group_rooms").insert(newRoomIds.map(room_id=>({grade_course_group_id:group.id,room_id})));
-        if(result.error)throw new Error("Fachraumzuordnung fehlgeschlagen: "+result.error.message);
+      // Eine Excel-Zeile darf Klassen aus mehreren Jahrgängen enthalten.
+      // SUV 27 speichert dafür je Jahrgang eine Unterrichtsgruppe.
+      const gradeBuckets = new Map();
+      row.classes.forEach(cls=>{
+        if(!gradeBuckets.has(cls.grade_level_id))gradeBuckets.set(cls.grade_level_id,[]);
+        gradeBuckets.get(cls.grade_level_id).push(cls);
+      });
+      for (const [gradeId, gradeClasses] of gradeBuckets) {
+        const existing = teachingGroups.find(group =>
+          group.school_year_id===yearId && group.grade_level_id===gradeId &&
+          group.subject_id===row.subject.id && String(group.student_group||"")===row.studentGroup
+        );
+        const payload={
+          school_year_id:yearId,grade_level_id:gradeId,subject_id:row.subject.id,
+          student_group:row.studentGroup||null,weekly_periods:row.weekly,
+          annual_periods:row.annual,double_lesson_pattern:row.double||null,
+          block:row.block,course_count:Math.max(1,row.teachers.length)
+        };
+        let group;
+        if(existing){
+          const result=await db.from("grade_course_groups").update(payload).eq("id",existing.id).select("id,teaching_number").single();
+          if(result.error)throw new Error("Unterrichtsgruppe konnte nicht aktualisiert werden: "+result.error.message);
+          group=result.data;updated++;
+        }else{
+          const result=await db.from("grade_course_groups").insert(payload).select("id,teaching_number").single();
+          if(result.error)throw new Error("Unterrichtsgruppe konnte nicht angelegt werden: "+result.error.message);
+          group=result.data;created++;
+        }
+        const classLinks=await db.from("grade_course_group_classes").select("id,class_id").eq("grade_course_group_id",group.id);
+        if(classLinks.error)throw new Error(classLinks.error.message);
+        const knownClassIds=new Set((classLinks.data||[]).map(x=>x.class_id));
+        const newClassIds=gradeClasses.map(x=>x.id).filter(id=>!knownClassIds.has(id));
+        if(newClassIds.length){
+          const result=await db.from("grade_course_group_classes").insert(newClassIds.map(class_id=>({grade_course_group_id:group.id,class_id})));
+          if(result.error)throw new Error("Klassenzuordnung fehlgeschlagen: "+result.error.message);
+          linkedClasses+=newClassIds.length;
+        }
+        const oldCourses=await db.from("grade_courses").select("id,course_number,teacher_id").eq("grade_course_group_id",group.id).order("course_number");
+        if(oldCourses.error)throw new Error(oldCourses.error.message);
+        const currentCourses=oldCourses.data||[];
+        const missingTeachers=row.teachers.filter(t=>!currentCourses.some(c=>c.teacher_id===t.id));
+        for(const teacher of missingTeachers){
+          const number=currentCourses.reduce((max,c)=>Math.max(max,c.course_number||0),0)+1;
+          const result=await db.from("grade_courses").insert({
+            grade_course_group_id:group.id,course_number:number,
+            course_name:(row.subject.name||"Unterricht")+" "+number,teacher_id:teacher.id,
+            room_id:row.rooms[0]?.id||null
+          });
+          if(result.error)throw new Error("Lehrkraftzuordnung fehlgeschlagen: "+result.error.message);
+          currentCourses.push({course_number:number,teacher_id:teacher.id});linkedTeachers++;
+        }
+        const countUpdate=await db.from("grade_course_groups").update({course_count:Math.max(1,currentCourses.length)}).eq("id",group.id);
+        if(countUpdate.error)throw new Error("Kursanzahl konnte nicht aktualisiert werden: "+countUpdate.error.message);
+        const oldGroupRooms=await db.from("grade_course_group_rooms").select("room_id").eq("grade_course_group_id",group.id);
+        if(oldGroupRooms.error)throw new Error(oldGroupRooms.error.message);
+        const knownRoomIds=new Set((oldGroupRooms.data||[]).map(x=>x.room_id));
+        const newRoomIds=row.rooms.map(x=>x.id).filter(id=>!knownRoomIds.has(id));
+        if(newRoomIds.length){
+          const result=await db.from("grade_course_group_rooms").insert(newRoomIds.map(room_id=>({grade_course_group_id:group.id,room_id})));
+          if(result.error)throw new Error("Fachraumzuordnung fehlgeschlagen: "+result.error.message);
+        }
       }
       for(const cls of row.classes){
         if(row.baseRooms.length){
