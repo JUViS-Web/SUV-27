@@ -9,7 +9,7 @@
   <link id="suv27Favicon" rel="icon" type="image/svg+xml" href="assets/suv27-logo-light.svg">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script defer src="app.js?v=20261211-bulk-select"></script>
+  <script defer src="app.js?v=20261211-select-all"></script>
 </head>
 <body>
   <section id="loginScreen" class="login-screen">
@@ -206,7 +206,7 @@
           </div>
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th aria-label="Auswahl"></th><th>U-Nr.</th><th>Kl, Le</th><th>NVPLSTD</th><th>WST</th><th>JST</th><th>Lehrer</th><th>Fach</th><th>Klassen</th><th>Fachraum</th><th>Stammraum</th><th>Dopp.Std.</th><th>Block</th></tr></thead>
+          <thead><tr><th><input id="selectAllTeaching" type="checkbox" aria-label="Alle sichtbaren Unterrichtseinträge auswählen" title="Alle Einträge dieser Tabellenansicht auswählen"></th><th>U-Nr.</th><th>Kl, Le</th><th>NVPLSTD</th><th>WST</th><th>JST</th><th>Lehrer</th><th>Fach</th><th>Klassen</th><th>Fachraum</th><th>Stammraum</th><th>Dopp.Std.</th><th>Block</th></tr></thead>
           <tbody id="teachingTable"><tr><td colspan="13" class="empty">Unterricht wird geladen …</td></tr></tbody>
         </table></div>
         <section class="detail-panel">
