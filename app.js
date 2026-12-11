@@ -1532,7 +1532,7 @@ function showPage(page,button){
   $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers; $("classesPage").hidden=!isClasses; $("unterrichtPage").hidden=!isTeaching; $("importPage").hidden=!isImport;
   $("placeholderPage").hidden=isRooms||isSubjects||isTeachers||isClasses||isTeaching||isImport;
   $("placeholderTitle").textContent=button.textContent.trim(); $("pageTitle").textContent=button.textContent.trim();
-  const breadcrumb=$(".breadcrumb"); if(breadcrumb)breadcrumb.textContent=isImport?"SUV 27 / Eingabe / Import":"SUV 27 / Stammdaten";
+  const breadcrumb=document.querySelector(".breadcrumb"); if(breadcrumb)breadcrumb.textContent=isImport?"SUV 27 / Eingabe / Import":"SUV 27 / Stammdaten";
   if(isSubjects)renderSubjects();
   if(isTeachers)renderTeachers();
   if(isClasses)renderClasses();
