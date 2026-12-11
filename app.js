@@ -951,6 +951,16 @@ $("teachingForm").addEventListener("submit",async event=>{
   const r=existing[i]?await db.from("grade_courses").update({teacher_id,room_id}).eq("id",existing[i].id):await db.from("grade_courses").insert({grade_course_group_id:groupId,course_number:i+1,course_name:"Unterricht "+(i+1),teacher_id,room_id});
   if(r.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkraft-/Raumzuordnung fehlgeschlagen: "+r.error.message,true);}
  }
+ if(id){
+  const original=teachingGroups.find(x=>x.id===groupId)?.source_class_subject_id;
+  if(original){
+   const legacyUpdate=await db.from("class_subjects").update({class_id:classIds[0],subject_id,weekly_periods}).eq("id",original);
+   if(legacyUpdate.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Regulärer Unterricht wurde gespeichert, die ursprüngliche UV-Verknüpfung konnte aber nicht synchronisiert werden: "+legacyUpdate.error.message,true);}
+   const legacyDelete=await db.from("class_subject_teachers").delete().eq("class_subject_id",original);
+   if(legacyDelete.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, Lehrkraftzuordnungen der ursprünglichen UV konnten nicht synchronisiert werden: "+legacyDelete.error.message,true);}
+   if(teacherIds.length){const legacyInsert=await db.from("class_subject_teachers").insert(teacherIds.map(teacher_id=>({class_subject_id:original,teacher_id})));if(legacyInsert.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, Lehrkraftzuordnungen der ursprünglichen UV konnten nicht synchronisiert werden: "+legacyInsert.error.message,true);}}
+  }
+ }
  $("saveTeachingButton").disabled=false;selectedTeachingId=groupId;await loadTeaching();selectTeaching(groupId);setTeachingMessage(id?"Unterricht aktualisiert.":"Unterricht gespeichert. Unterrichtsnummer "+saved.data.teaching_number+" wurde vergeben.");
 });
 $("deleteTeachingButton").addEventListener("click",async()=>{
