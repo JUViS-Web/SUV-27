@@ -930,6 +930,8 @@ $("teachingForm").addEventListener("submit",async event=>{
   $("saveTeachingButton").disabled=false;selectedDistributionId=null;selectedTeachingId=groupId;await loadTeaching();selectTeaching(groupId);setTeachingMessage("Unterricht wurde übernommen. Unterrichtsnummer: "+(teachingGroups.find(x=>x.id===groupId)?.teaching_number||targetGroup.teaching_number||"vergeben")+".");return;
  }
  if(!classIds.length||selectedClasses.length!==classIds.length||!subject_id)return setTeachingMessage("Bitte mindestens eine gültige Klasse und ein Fach auswählen.",true);
+ if(selectedClasses.some(item=>item.school_year_id!==cl.school_year_id||item.grade_level_id!==cl.grade_level_id))return setTeachingMessage("Ein Unterricht kann nur Klassen desselben Jahrgangs und Schuljahres umfassen.",true);
+ if(teacherIds.length>50)return setTeachingMessage("Es können höchstens 50 Lehrkräfte zugeordnet werden.",true);
  if(!Number.isInteger(weekly_periods)||weekly_periods<1||weekly_periods>40)return setTeachingMessage("WST muss zwischen 1 und 40 liegen.",true);
  if(annual&&(!Number.isInteger(Number(annual))||Number(annual)<0))return setTeachingMessage("JST muss eine ganze Zahl ab 0 sein.",true);
  if(block&&(!Number.isInteger(Number(block))||Number(block)<1))return setTeachingMessage("Block muss eine positive ganze Zahl sein.",true);
@@ -965,6 +967,8 @@ $("teachingForm").addEventListener("submit",async event=>{
    if(added.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Zusätzliche Lehrkraft konnte nicht zugeordnet werden: "+added.error.message,true);}
    existing.push({course_number:number,teacher_id});
   }
+  const countSaved=await db.from("grade_course_groups").update({course_count:Math.max(1,existing.length)}).eq("id",groupId);
+  if(countSaved.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkräfte wurden zugeordnet, die Kursanzahl konnte aber nicht aktualisiert werden: "+countSaved.error.message,true);}
  }else{
   for(let i=0;i<Math.max(existing.length,teacherIds.length,1);i++){
    const teacher_id=teacherIds[i]||null;
