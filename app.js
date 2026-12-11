@@ -1245,16 +1245,286 @@ function appendTeachingEntryRow(){
   body.append(tr);
 }
 
+
+
+/* Excel-Import für Unterricht */
+let teachingImportRows = [];
+let teachingImportWorkbookYear = "";
+
+function normalizeImportValue(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("de")
+    .replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss")
+    .replace(/[^a-z0-9]/g,"");
+}
+function splitImportValues(value, splitWhitespace = false) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return [];
+  const parts = raw.split(/[,\n;]+/).flatMap(part => splitWhitespace ? part.trim().split(/\s+/) : [part.trim()]);
+  return [...new Set(parts.map(x => x.trim()).filter(Boolean))];
+}
+function importFindByName(list, value, fields) {
+  const key = normalizeImportValue(value);
+  return list.find(item => fields.some(field => normalizeImportValue(item[field]) === key));
+}
+function setTeachingImportMessage(message, isError = false) {
+  $("teachingImportMessage").textContent = message;
+  $("teachingImportMessage").style.color = isError ? "#a12626" : "";
+}
+function updateTeachingImportYears(preferredName = "") {
+  const select = $("teachingImportYear");
+  const current = preferredName || select.value;
+  select.replaceChildren(new Option("Schuljahr auswählen …", ""));
+  schoolYears.forEach(year => select.add(new Option(year.name + (year.is_active ? " (aktiv)" : ""), year.id)));
+  const preferred = schoolYears.find(y => normalizeImportValue(y.name) === normalizeImportValue(current));
+  if (preferred) select.value = preferred.id;
+  else if (!current) select.value = schoolYears.find(y => y.is_active)?.id || "";
+}
+function parseImportSchoolYear(text) {
+  const match = String(text || "").match(/(20\d{2})\s*[\/-]\s*(\d{2,4})/);
+  if (!match) return "";
+  const end = match[2].length === 2 ? "20" + match[2] : match[2];
+  return match[1] + "/" + end;
+}
+function importColumnIndex(headers, candidates) {
+  return headers.findIndex(header => candidates.includes(normalizeImportValue(header)) ||
+    candidates.some(candidate => candidate.endsWith("*") && normalizeImportValue(header).startsWith(candidate.slice(0,-1))));
+}
+function renderTeachingImportPreview() {
+  const preview = $("teachingImportPreview");
+  const summary = $("teachingImportSummary");
+  const groups = $("teachingImportGroups");
+  preview.hidden = false;
+  const invalid = teachingImportRows.filter(row => row.errors.length);
+  const classesUsed = [...new Set(teachingImportRows.flatMap(row => row.classes.map(c => c.name)))];
+  summary.innerHTML = "";
+  [
+    [teachingImportRows.length, "Unterrichtszeilen"],
+    [classesUsed.length, "Klassen"],
+    [teachingImportRows.filter(row => !row.errors.length).length, "Importierbar"],
+    [invalid.length, "Mit Zuordnungsfehlern"]
+  ].forEach(([value,label]) => {
+    const card = document.createElement("div"); card.className = "import-stat";
+    const strong = document.createElement("strong"); strong.textContent = value;
+    const span = document.createElement("span"); span.textContent = label;
+    card.append(strong,span); summary.append(card);
+  });
+  groups.replaceChildren();
+  const classNames = [...classesUsed].sort((a,b) => {
+    const ca = classes.find(x => x.name === a), cb = classes.find(x => x.name === b);
+    return (ca?.grade_level?.sort_order ?? 99) - (cb?.grade_level?.sort_order ?? 99) || a.localeCompare(b,"de");
+  });
+  classNames.forEach(className => {
+    const details = document.createElement("details"); details.className = "import-class-group"; details.open = classNames.length <= 8;
+    const heading = document.createElement("summary");
+    const count = teachingImportRows.filter(row => row.classes.some(c => c.name === className)).length;
+    heading.textContent = className + " · " + count + " Unterrichtseinträge"; details.append(heading);
+    const wrap = document.createElement("div"); wrap.className = "table-wrap";
+    const table = document.createElement("table");
+    const thead = document.createElement("thead"); const hr = document.createElement("tr");
+    ["WST","JST","Lehrer","Fach","Schülergruppe","Fachraum","Stammraum","Doppelstunde","Block","Prüfung"].forEach(label => { const th=document.createElement("th");th.textContent=label;hr.append(th); });
+    thead.append(hr); table.append(thead);
+    const tbody = document.createElement("tbody");
+    teachingImportRows.filter(row => row.classes.some(c => c.name === className)).forEach(row => {
+      const tr = document.createElement("tr");
+      const values = [row.weekly,row.annual ?? "–",row.teacherNames.join(", ") || "–",row.subjectName,row.studentGroup || "–",row.roomNames.join(", ") || "–",row.baseRoomNames.join(", ") || "–",row.double || "–",row.block ?? "–",row.errors.join(" · ") || "OK"];
+      values.forEach((value,index) => { const td=document.createElement("td");td.textContent=String(value);if(index===9&&row.errors.length)td.className="import-error-cell";tr.append(td); });
+      tbody.append(tr);
+    });
+    table.append(tbody);wrap.append(table);details.append(wrap);groups.append(details);
+  });
+  $("runTeachingImportButton").disabled = !teachingImportRows.length || invalid.length > 0 || !$("teachingImportYear").value;
+  $("teachingImportResult").textContent = invalid.length ? "Bitte zuerst alle markierten Zuordnungsfehler beheben. Der Import ist noch gesperrt." : "Vorschau geprüft. Der Import kann gestartet werden.";
+}
+async function readTeachingImportFile(file) {
+  if (!window.XLSX) return setTeachingImportMessage("Die Excel-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.", true);
+  setTeachingImportMessage("Excel-Datei wird eingelesen …");
+  $("teachingImportPreview").hidden = true;
+  teachingImportRows = [];
+  try {
+    const workbook = XLSX.read(await file.arrayBuffer(), {type:"array"});
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const matrix = XLSX.utils.sheet_to_json(sheet, {header:1,defval:"",raw:false});
+    let headerRow = -1;
+    for (let i=0;i<Math.min(matrix.length,30);i++) {
+      const normalized = matrix[i].map(normalizeImportValue);
+      if (normalized.some(x => x === "lehrer") && normalized.some(x => x === "fach") && normalized.some(x => x === "klassen")) { headerRow=i; break; }
+    }
+    if (headerRow < 0) return setTeachingImportMessage("Keine passende Unterrichtstabelle gefunden. Erwartet werden mindestens die Spalten Lehrer, Fach und Klassen.", true);
+    const headers = matrix[headerRow];
+    const col = {
+      weekly:importColumnIndex(headers,["wst","wsd"]), annual:importColumnIndex(headers,["jst"]),
+      teacher:importColumnIndex(headers,["lehrer"]), subject:importColumnIndex(headers,["fach"]),
+      classes:importColumnIndex(headers,["klassen"]), studentGroup:importColumnIndex(headers,["schuelergruppe*"]),
+      room:importColumnIndex(headers,["fachraum"]), baseRoom:importColumnIndex(headers,["stammraum"]),
+      double:importColumnIndex(headers,["doppstd","doppelstunde"]), block:importColumnIndex(headers,["block"])
+    };
+    if ([col.weekly,col.teacher,col.subject,col.classes].some(index => index < 0)) return setTeachingImportMessage("Pflichtspalten fehlen: WST/WSD, Lehrer, Fach oder Klassen.", true);
+    let yearText = "";
+    for (let i=0;i<headerRow;i++) for (const cell of matrix[i]) { const parsed=parseImportSchoolYear(cell); if(parsed){yearText=parsed;break;} }
+    teachingImportWorkbookYear = yearText;
+    updateTeachingImportYears(yearText);
+    const parsedRows = [];
+    for (let i=headerRow+1;i<matrix.length;i++) {
+      const cells = matrix[i];
+      if (!cells.some(value => String(value ?? "").trim())) continue;
+      const raw = index => index >= 0 ? cells[index] : "";
+      const classNames = splitImportValues(raw(col.classes));
+      const subjectName = String(raw(col.subject) || "").trim();
+      const teacherNames = splitImportValues(raw(col.teacher));
+      const roomNames = splitImportValues(raw(col.room),true);
+      const baseRoomNames = splitImportValues(raw(col.baseRoom),true);
+      const row = {
+        sourceRow:i+1, weekly:Number(String(raw(col.weekly)).replace(",",".")),
+        annual:String(raw(col.annual)).trim()?Number(String(raw(col.annual)).replace(",",".")):null,
+        teacherNames, subjectName, classNames, studentGroup:String(raw(col.studentGroup)).trim(),
+        roomNames, baseRoomNames, double:String(raw(col.double)).trim(),
+        block:String(raw(col.block)).trim()?Number(String(raw(col.block)).replace(",",".")):null,
+        classes:[], teachers:[], subject:null, rooms:[], baseRooms:[], errors:[]
+      };
+      if (!Number.isInteger(row.weekly) || row.weekly < 1 || row.weekly > 40) row.errors.push("Ungültige WST");
+      if (row.annual !== null && (!Number.isInteger(row.annual) || row.annual < 0)) row.errors.push("Ungültige JST");
+      if (row.block !== null && (!Number.isInteger(row.block) || row.block < 1)) row.errors.push("Ungültiger Block");
+      row.subject = importFindByName(subjects,subjectName,["short_code","name"]);
+      if (!row.subject) row.errors.push("Fach nicht gefunden: " + subjectName);
+      classNames.forEach(name => {
+        const item=importFindByName(classes,name,["name"]);
+        if(item){if(!row.classes.some(x=>x.id===item.id))row.classes.push(item);}
+        else row.errors.push("Klasse nicht gefunden: " + name);
+      });
+      if (!classNames.length) row.errors.push("Keine Klasse angegeben");
+      teacherNames.forEach(name => {
+        const item=importFindByName(teachers,name,["short_code"]);
+        if(item){if(!row.teachers.some(x=>x.id===item.id))row.teachers.push(item);}
+        else row.errors.push("Lehrkraft nicht gefunden: " + name);
+      });
+      roomNames.forEach(name => {
+        const item=importFindByName(rooms,name,["name","long_name"]);
+        if(item){if(!row.rooms.some(x=>x.id===item.id))row.rooms.push(item);}
+        else row.errors.push("Fachraum nicht gefunden: " + name);
+      });
+      baseRoomNames.forEach(name => {
+        const item=importFindByName(rooms,name,["name","long_name"]);
+        if(item){if(!row.baseRooms.some(x=>x.id===item.id))row.baseRooms.push(item);}
+        else row.errors.push("Stammraum nicht gefunden: " + name);
+      });
+      const grades = new Set(row.classes.map(x=>x.grade_level_id));
+      const years = new Set(row.classes.map(x=>x.school_year_id));
+      if (grades.size > 1) row.errors.push("Klassen liegen in mehreren Jahrgängen; jahrgangsübergreifende Zeile muss getrennt werden");
+      if (years.size > 1) row.errors.push("Klassen liegen in mehreren Schuljahren");
+      parsedRows.push(row);
+    }
+    teachingImportRows = parsedRows;
+    if (!parsedRows.length) return setTeachingImportMessage("Die Tabelle enthält keine Unterrichtsdaten.", true);
+    renderTeachingImportPreview();
+    setTeachingImportMessage("Datei „" + file.name + "“ erkannt · Tabellenblatt „" + sheetName + "“ · " + parsedRows.length + " Unterrichtszeilen.");
+  } catch (error) {
+    setTeachingImportMessage("Excel-Datei konnte nicht verarbeitet werden: " + error.message, true);
+  }
+}
+async function executeTeachingImport() {
+  const yearId = $("teachingImportYear").value;
+  if (!yearId || !teachingImportRows.length || teachingImportRows.some(row=>row.errors.length)) return;
+  const year = schoolYears.find(item=>item.id===yearId);
+  if (!year) return setTeachingImportMessage("Das ausgewählte Schuljahr wurde nicht gefunden.",true);
+  const button=$("runTeachingImportButton");button.disabled=true;button.textContent="Import läuft …";
+  let created=0, updated=0, linkedClasses=0, linkedTeachers=0;
+  try {
+    for (const row of teachingImportRows) {
+      const gradeId=row.classes[0]?.grade_level_id;
+      const existing = teachingGroups.find(group =>
+        group.school_year_id===yearId && group.grade_level_id===gradeId &&
+        group.subject_id===row.subject.id && String(group.student_group||"")===row.studentGroup
+      );
+      const payload={
+        school_year_id:yearId,grade_level_id:gradeId,subject_id:row.subject.id,
+        student_group:row.studentGroup||null,weekly_periods:row.weekly,
+        annual_periods:row.annual,double_lesson_pattern:row.double||null,
+        block:row.block,course_count:Math.max(1,row.teachers.length)
+      };
+      let group;
+      if(existing){
+        const result=await db.from("grade_course_groups").update(payload).eq("id",existing.id).select("id,teaching_number").single();
+        if(result.error)throw new Error("Unterrichtsgruppe konnte nicht aktualisiert werden: "+result.error.message);
+        group=result.data;updated++;
+      }else{
+        const result=await db.from("grade_course_groups").insert(payload).select("id,teaching_number").single();
+        if(result.error)throw new Error("Unterrichtsgruppe konnte nicht angelegt werden: "+result.error.message);
+        group=result.data;created++;
+      }
+      const classLinks=await db.from("grade_course_group_classes").select("id,class_id").eq("grade_course_group_id",group.id);
+      if(classLinks.error)throw new Error(classLinks.error.message);
+      const knownClassIds=new Set((classLinks.data||[]).map(x=>x.class_id));
+      const newClassIds=row.classes.map(x=>x.id).filter(id=>!knownClassIds.has(id));
+      if(newClassIds.length){
+        const result=await db.from("grade_course_group_classes").insert(newClassIds.map(class_id=>({grade_course_group_id:group.id,class_id})));
+        if(result.error)throw new Error("Klassenzuordnung fehlgeschlagen: "+result.error.message);
+        linkedClasses+=newClassIds.length;
+      }
+      const oldCourses=await db.from("grade_courses").select("id,course_number,teacher_id").eq("grade_course_group_id",group.id).order("course_number");
+      if(oldCourses.error)throw new Error(oldCourses.error.message);
+      const currentCourses=oldCourses.data||[];
+      const missingTeachers=row.teachers.filter(t=>!currentCourses.some(c=>c.teacher_id===t.id));
+      for(const teacher of missingTeachers){
+        const number=currentCourses.reduce((max,c)=>Math.max(max,c.course_number||0),0)+1;
+        const result=await db.from("grade_courses").insert({
+          grade_course_group_id:group.id,course_number:number,
+          course_name:(row.subject.name||"Unterricht")+" "+number,teacher_id:teacher.id,
+          room_id:row.rooms[0]?.id||null
+        });
+        if(result.error)throw new Error("Lehrkraftzuordnung fehlgeschlagen: "+result.error.message);
+        currentCourses.push({course_number:number,teacher_id:teacher.id});linkedTeachers++;
+      }
+      const oldGroupRooms=await db.from("grade_course_group_rooms").select("room_id").eq("grade_course_group_id",group.id);
+      if(oldGroupRooms.error)throw new Error(oldGroupRooms.error.message);
+      const knownRoomIds=new Set((oldGroupRooms.data||[]).map(x=>x.room_id));
+      const newRoomIds=row.rooms.map(x=>x.id).filter(id=>!knownRoomIds.has(id));
+      if(newRoomIds.length){
+        const result=await db.from("grade_course_group_rooms").insert(newRoomIds.map(room_id=>({grade_course_group_id:group.id,room_id})));
+        if(result.error)throw new Error("Fachraumzuordnung fehlgeschlagen: "+result.error.message);
+      }
+      for(const cls of row.classes){
+        if(row.baseRooms.length){
+          const removed=await db.from("class_rooms").delete().eq("class_id",cls.id);
+          if(removed.error)throw new Error("Bisherige Stammraumzuordnung konnte nicht ersetzt werden: "+removed.error.message);
+          const inserted=await db.from("class_rooms").insert(row.baseRooms.map(room=>({class_id:cls.id,room_id:room.id})));
+          if(inserted.error)throw new Error("Stammraumzuordnung fehlgeschlagen: "+inserted.error.message);
+          const primary=await db.from("classes").update({room_id:row.baseRooms[0].id}).eq("id",cls.id);
+          if(primary.error)throw new Error("Hauptstammraum konnte nicht gespeichert werden: "+primary.error.message);
+        }
+      }
+    }
+    await loadTeaching();
+    setTeachingImportMessage("Import abgeschlossen: "+created+" neue Unterrichtsgruppen, "+updated+" aktualisierte Gruppen, "+linkedClasses+" neue Klassenzuordnungen und "+linkedTeachers+" Lehrkraftzuordnungen.");
+    $("teachingImportResult").textContent="Die Daten wurden in SUV 27 gespeichert.";
+    button.textContent="Import abgeschlossen";
+  } catch(error) {
+    setTeachingImportMessage("Import wurde mit einem Fehler angehalten: "+error.message,true);
+    $("teachingImportResult").textContent="Bitte Datenbank prüfen. Bereits erfolgreich gespeicherte Teilschritte bleiben erhalten.";
+    button.disabled=false;button.textContent="Import erneut starten";
+  }
+}
+$("teachingImportFile").addEventListener("change",event=>{
+  const file=event.target.files?.[0];if(file)readTeachingImportFile(file);
+});
+$("teachingImportYear").addEventListener("change",renderTeachingImportPreview);
+$("runTeachingImportButton").addEventListener("click",executeTeachingImport);
+$("cancelTeachingImportButton").addEventListener("click",()=>{
+  teachingImportRows=[];$("teachingImportFile").value="";$("teachingImportPreview").hidden=true;
+  $("teachingImportResult").textContent="";setTeachingImportMessage("Vorschau verworfen. Bitte eine neue Datei auswählen.");
+});
+
 function showPage(page,button){
   document.querySelectorAll(".ribbon-action[data-page]").forEach(item=>item.classList.toggle("active",item===button));
-  const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers", isClasses=page==="classes", isTeaching=page==="unterricht";
-  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers; $("classesPage").hidden=!isClasses; $("unterrichtPage").hidden=!isTeaching;
-  $("placeholderPage").hidden=isRooms||isSubjects||isTeachers||isClasses||isTeaching;
+  const isRooms=page==="rooms", isSubjects=page==="subjects", isTeachers=page==="teachers", isClasses=page==="classes", isTeaching=page==="unterricht", isImport=page==="import";
+  $("roomsPage").hidden=!isRooms; $("subjectsPage").hidden=!isSubjects; $("teachersPage").hidden=!isTeachers; $("classesPage").hidden=!isClasses; $("unterrichtPage").hidden=!isTeaching; $("importPage").hidden=!isImport;
+  $("placeholderPage").hidden=isRooms||isSubjects||isTeachers||isClasses||isTeaching||isImport;
   $("placeholderTitle").textContent=button.textContent.trim(); $("pageTitle").textContent=button.textContent.trim();
   if(isSubjects)renderSubjects();
   if(isTeachers)renderTeachers();
   if(isClasses)renderClasses();
   if(isTeaching){updateTeachingClassFilter();renderTeaching();}
+  if(isImport){updateTeachingImportYears();$("pageTitle").textContent="Import";}
 }
 document.querySelectorAll(".ribbon-action[data-page]").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.page,button)));
 $("refreshButton").addEventListener("click",async()=>{await loadRooms();await loadSubjects();await loadTeachers();await loadClasses();await loadTeaching();});
