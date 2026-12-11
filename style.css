@@ -20,13 +20,9 @@
 #teachingForm small{display:block;color:#69717d;margin-top:4px;line-height:1.35}
 #teachingTable .subject-chip{display:inline-block;padding:3px 7px;border-radius:4px;color:#20242a}
 
-/* Unterrichtskopplungen */
-.coupling-hint{margin:6px 0;color:#52617a;font-size:13px}
+/* Unterrichtskopplungen – ohne Drag-and-drop */
 .coupled-teaching-row{background:#edf2fb}
 .coupled-teaching-row td:first-child{font-weight:700}
-.teaching-dragging{opacity:.45}
-.teaching-drop-target{outline:2px dashed #6B82AE;outline-offset:-3px;background:#dce5f7!important}
-
 /* SUV 27 Markenlogo – Darstellung wird durch den App-Modus gesteuert */
 .brand-logo{display:block;flex:0 0 auto;width:72px;height:72px;object-fit:cover;overflow:hidden;border-radius:16px;}
 .app-header .brand-logo{width:42px;height:42px;border-radius:10px;}
