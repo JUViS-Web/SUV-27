@@ -967,6 +967,15 @@ $("teachingForm").addEventListener("submit",async event=>{
    if(teacherIds.length){const legacyInsert=await db.from("class_subject_teachers").insert(teacherIds.map(teacher_id=>({class_subject_id:original,teacher_id})));if(legacyInsert.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, Lehrkraftzuordnungen der ursprünglichen UV konnten nicht synchronisiert werden: "+legacyInsert.error.message,true);}}
   }
  }
+ if(id){
+  for(const mapped of distributionGroupLinks.filter(link=>link.grade_course_group_id===groupId)){
+   const upd=await db.from("class_subjects").update({subject_id,weekly_periods}).eq("id",mapped.class_subject_id);
+   if(upd.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Unterricht gespeichert, aber die Unterrichtsverteilung konnte nicht synchronisiert werden: "+upd.error.message,true);}
+   const del=await db.from("class_subject_teachers").delete().eq("class_subject_id",mapped.class_subject_id);
+   if(del.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkraftzuordnungen der Unterrichtsverteilung konnten nicht aktualisiert werden: "+del.error.message,true);}
+   if(teacherIds.length){const ins=await db.from("class_subject_teachers").insert(teacherIds.map(teacher_id=>({class_subject_id:mapped.class_subject_id,teacher_id})));if(ins.error){$("saveTeachingButton").disabled=false;return setTeachingMessage("Lehrkraftzuordnungen der Unterrichtsverteilung konnten nicht gespeichert werden: "+ins.error.message,true);}}
+  }
+ }
  $("saveTeachingButton").disabled=false;selectedTeachingId=groupId;await loadTeaching();selectTeaching(groupId);setTeachingMessage(id?"Unterricht aktualisiert.":"Unterricht gespeichert. Unterrichtsnummer "+saved.data.teaching_number+" wurde vergeben.");
 });
 $("deleteTeachingButton").addEventListener("click",async()=>{
