@@ -88,3 +88,26 @@ html[data-theme="dark"] .brand-logo{box-shadow:0 2px 10px #0005;}
 #teachingTable td{vertical-align:middle}
 #teachingTable .teaching-edit-cell{min-width:0;padding:9px 11px}
 #teachingForm .form-grid input#teachingStudentGroup{max-width:100%}
+
+
+/* Unterrichtsimport */
+.import-intro{display:flex;justify-content:space-between;align-items:flex-start;margin:4px 0 20px}
+.import-intro h2{margin:5px 0 8px;font-size:1.35rem}
+.import-intro p{max-width:760px;color:var(--muted,#667085);margin:0;line-height:1.55}
+.import-panel,.import-preview{background:var(--surface,#fff);border:1px solid var(--border,#dce2ec);border-radius:16px;padding:18px;margin:16px 0}
+.import-file-row{display:grid;grid-template-columns:minmax(240px,1.4fr) minmax(220px,1fr);gap:18px;align-items:end}
+.import-file-control,.import-year-control{display:grid;gap:8px}
+.import-file-control label,.import-year-control label{font-weight:600;font-size:.9rem}
+.import-file-control input,.import-year-control select{width:100%;min-height:42px}
+.import-summary{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:12px;margin-bottom:16px}
+.import-stat{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--border,#dce2ec);border-radius:12px;background:var(--surface-subtle,#f7f8fb)}
+.import-stat strong{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.import-stat span{font-size:.82rem;color:var(--muted,#667085)}
+.import-class-group{border:1px solid var(--border,#dce2ec);border-radius:12px;margin:10px 0;overflow:hidden}
+.import-class-group summary{cursor:pointer;padding:13px 15px;font-weight:650;background:var(--surface-subtle,#f7f8fb)}
+.import-class-group .table-wrap{margin:0;border:0;border-radius:0}
+.import-class-group table{min-width:1050px}
+.import-class-group td,.import-class-group th{padding:9px 10px}
+.import-error-cell{color:#a12626;font-weight:600;background:#fff0f0}
+.import-actions{justify-content:flex-end;align-items:center}
+@media(max-width:720px){.import-file-row{grid-template-columns:1fr}.import-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.import-panel,.import-preview{padding:12px}}
